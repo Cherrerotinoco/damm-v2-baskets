@@ -30,6 +30,7 @@ function position(
     createdAt: 0,
     withdrawablePct: 100,
     permanentlyLocked: false,
+    coverage: "complete",
     ...overrides,
   };
 }

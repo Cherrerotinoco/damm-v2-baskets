@@ -36,6 +36,7 @@ function apiPosition(over: Record<string, unknown> = {}) {
     createdAt: 1_759_314_963,
     withdrawablePct: 100,
     permanentlyLocked: false,
+    coverage: "complete",
     held: true,
     ...over,
   };
@@ -298,5 +299,109 @@ describe("managing a saved basket", () => {
     expect(
       await screen.findByRole("region", { name: /not in a basket/i }),
     ).toBeInTheDocument();
+  });
+});
+
+
+describe("basket performance", () => {
+  const BASKET: StoredBasket = {
+    id: "b1",
+    name: "Perf basket",
+    quoteMint: SOL.address,
+    quoteSymbol: "SOL",
+    createdAt: 1,
+    legs: [
+      { tokenAddress: URMOM.address, symbol: "URMOM", poolAddress: "pool-urmom", weightBps: 5_000 },
+      { tokenAddress: EAR.address, symbol: "EAR", poolAddress: "pool-ear", weightBps: 5_000 },
+    ],
+  };
+
+  function twoLegs() {
+    return [
+      apiPosition({ depositedUsd: 100, valueUsd: 150, claimedFeesUsd: 4, unclaimedFeesUsd: 1 }),
+      apiPosition({
+        address: "pos-2",
+        pool: "pool-ear",
+        poolName: "EAR-SOL",
+        tokenX: EAR,
+        depositedUsd: 100,
+        valueUsd: 50,
+        claimedFeesUsd: 2,
+        unclaimedFeesUsd: 0,
+      }),
+    ];
+  }
+
+  it("shows what went in against what is there now", async () => {
+    // Deposited 100+100, worth 150+70 now, so the two figures must differ or
+    // the assertion proves nothing.
+    mockPositions([
+      apiPosition({ depositedUsd: 100, valueUsd: 150 }),
+      apiPosition({
+        address: "pos-2",
+        pool: "pool-ear",
+        poolName: "EAR-SOL",
+        tokenX: EAR,
+        depositedUsd: 100,
+        valueUsd: 70,
+      }),
+    ]);
+    render(<PositionsView store={fakeStore([BASKET])} />);
+    const section = await screen.findByRole("region", { name: /Perf basket/i });
+    expect(within(section).getByText("$200")).toBeInTheDocument();
+    expect(within(section).getByText("$220")).toBeInTheDocument();
+    expect(within(section).getByText(/\+\$20 \(10\.0%\)/)).toBeInTheDocument();
+  });
+
+  it("separates fees taken from fees still owed", async () => {
+    mockPositions(twoLegs());
+    render(<PositionsView store={fakeStore([BASKET])} />);
+    const section = await screen.findByRole("region", { name: /Perf basket/i });
+    expect(within(section).getByText(/\$6 claimed/i)).toBeInTheDocument();
+    expect(within(section).getByText(/\$1 unclaimed/i)).toBeInTheDocument();
+  });
+
+  it("shows how far each leg has drifted from its target", async () => {
+    mockPositions(twoLegs());
+    render(<PositionsView store={fakeStore([BASKET])} />);
+    const section = await screen.findByRole("region", { name: /Perf basket/i });
+    // 150 of 200 is 75% against a 50% target.
+    expect(within(section).getByText(/75% now, 50% target/i)).toBeInTheDocument();
+    expect(within(section).getByText(/25% now, 50% target/i)).toBeInTheDocument();
+  });
+
+  it("never advertises a rate of return", async () => {
+    mockPositions(twoLegs());
+    const { container } = render(<PositionsView store={fakeStore([BASKET])} />);
+    await screen.findByRole("region", { name: /Perf basket/i });
+    expect(container.textContent?.toLowerCase()).not.toMatch(/\bapr\b|\bapy\b|annualis|annualiz/);
+  });
+
+  it("warns when the cost basis is incomplete", async () => {
+    mockPositions([
+      apiPosition({ coverage: "partial" }),
+      apiPosition({ address: "pos-2", pool: "pool-ear", poolName: "EAR-SOL", tokenX: EAR }),
+    ]);
+    render(<PositionsView store={fakeStore([BASKET])} />);
+    const section = await screen.findByRole("region", { name: /Perf basket/i });
+    expect(within(section).getByText(/cost basis/i)).toBeInTheDocument();
+  });
+
+  it("says how much of the basket cannot be moved", async () => {
+    mockPositions([
+      apiPosition({ valueUsd: 100 }),
+      apiPosition({
+        address: "pos-2",
+        pool: "pool-ear",
+        poolName: "EAR-SOL",
+        tokenX: EAR,
+        valueUsd: 100,
+        permanentlyLocked: true,
+      }),
+    ]);
+    render(<PositionsView store={fakeStore([BASKET])} />);
+    const section = await screen.findByRole("region", { name: /Perf basket/i });
+    expect(within(section).getByText(/50% of this basket cannot be withdrawn/i))
+      .toBeInTheDocument();
   });
 });

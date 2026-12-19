@@ -37,6 +37,8 @@ export type LockedLiquidityInfo = {
   permanent_locked_pct: number;
 };
 
+export type AcquisitionCoverage = "complete" | "partial" | "unavailable";
+
 export type ApiOpenPosition = {
   position_address: string;
   pool_address: string;
@@ -54,6 +56,7 @@ export type ApiOpenPosition = {
   unrealized_pnl: number;
   unrealized_pnl_change_pct: number;
   fee_per_tvl_24h: number;
+  acquisition?: { kind: string; coverage: AcquisitionCoverage };
 };
 
 export type ApiOpenPositionsResponse = {
@@ -92,6 +95,11 @@ export type EnrichedPosition = WalletPosition & {
   createdAt: number;
   /** Share of the position that can be withdrawn right now, 0-100. */
   withdrawablePct: number;
+  /**
+   * How completely the indexer could reconstruct this position's cost basis.
+   * Anything but "complete" makes its PnL untrustworthy.
+   */
+  coverage: AcquisitionCoverage;
   /**
    * True when none of it can ever be withdrawn. Such a position still shows
    * value and still earns fees, but it cannot be rebalanced or exited, so it
@@ -133,6 +141,7 @@ export function toWalletPositions(
       pnlPct: p.unrealized_pnl_change_pct,
       createdAt: p.created_at,
       withdrawablePct: lock?.has_locked_liquidity ? lock.unlocked_pct : 100,
+      coverage: p.acquisition?.coverage ?? "complete",
       permanentlyLocked: (lock?.permanent_locked_pct ?? 0) >= 100,
     };
   });

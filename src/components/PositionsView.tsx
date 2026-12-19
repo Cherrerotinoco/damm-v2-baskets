@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useWallet } from "@jup-ag/wallet-adapter";
-import { reconcile, type StoredBasket } from "@/lib/positions";
+import { reconcile, type ReconciledBasket, type StoredBasket } from "@/lib/positions";
 import type { EnrichedPosition, WalletSummary } from "@/lib/walletPositions";
 import { basketFromPositions, inferQuote } from "@/lib/basketFromPositions";
 import type { BasketStore } from "@/lib/storage/basketStore";
 import { createLocalBasketStore } from "@/lib/storage/localBasketStore";
 import { safePoolUrl } from "@/lib/meteoraLinks";
 import { usd, pct } from "@/lib/format";
+import { analyseBasket } from "@/lib/analytics";
 
 type ApiRow = Omit<EnrichedPosition, "unlockedLiquidity"> & { held: boolean };
 
@@ -97,6 +98,80 @@ function Tile({ label, value, tone }: { label: string; value: string; tone?: "ne
       >
         {value}
       </p>
+    </div>
+  );
+}
+
+
+function Figure({ label, value, tone }: { label: string; value: string; tone?: "neg" | "pos" }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd
+        className={`text-sm font-medium ${
+          tone === "neg" ? "text-negative" : tone === "pos" ? "text-positive" : "text-ink"
+        }`}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * What a basket has actually done.
+ *
+ * Every figure here is backward-looking. There is no annualised rate: fees
+ * earned to date are a fact, a rate extrapolated from them is a forecast.
+ */
+function BasketPerformance({ basket }: { basket: ReconciledBasket }) {
+  if (basket.positions.length === 0) return null;
+  const a = analyseBasket(basket);
+
+  return (
+    <div className="space-y-3 border-b border-line px-5 py-4">
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Figure label="Deposited" value={usd(a.depositedUsd)} />
+        <Figure label="Value now" value={usd(a.valueUsd)} />
+        <Figure
+          label="Net"
+          value={`${a.netUsd >= 0 ? "+" : ""}${usd(a.netUsd)} (${a.netPct.toFixed(1)}%)`}
+          tone={a.netUsd < 0 ? "neg" : "pos"}
+        />
+        <Figure
+          label="Fees earned"
+          value={`${usd(a.feesClaimedUsd)} claimed · ${usd(a.feesUnclaimedUsd)} unclaimed`}
+        />
+      </dl>
+
+      <div>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted">
+          Target against actual
+        </h3>
+        <ul className="mt-2 space-y-1">
+          {a.legs.map((leg) => (
+            <li key={leg.poolAddress} className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="text-ink">{leg.symbol}</span>
+              <span className={Math.abs(leg.driftBps) >= 1_000 ? "text-caution" : "text-muted"}>
+                {pct(leg.actualBps)} now, {pct(leg.targetBps)} target
+                {leg.driftBps !== 0 &&
+                  ` (${leg.driftBps > 0 ? "+" : ""}${(leg.driftBps / 100).toFixed(1)} pts)`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {a.lockedValueUsd > 0 && (
+        <p className="text-xs text-caution">
+          {a.lockedPct.toFixed(0)}% of this basket cannot be withdrawn, so that
+          part cannot be rebalanced either.
+        </p>
+      )}
+
+      {!a.reliable && (
+        <p className="text-xs text-caution">{a.unreliableReason}</p>
+      )}
     </div>
   );
 }
@@ -275,6 +350,8 @@ export function PositionsView({ store }: { store?: BasketStore }) {
               </button>
             </div>
           )}
+          <BasketPerformance basket={basket} />
+
           <ul className="divide-y divide-line">
             {basket.positions.map((p) => (
               <PositionRow key={p.address} position={p as EnrichedPosition} />

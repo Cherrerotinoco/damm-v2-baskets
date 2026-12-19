@@ -153,3 +153,24 @@ Rounding decisions worth keeping:
 - The swap half rounds **down**, so the kept side is never short.
 - The sum of the parts can never exceed the deposit. Over-allocating means a
   transaction that fails after earlier ones have already spent money.
+
+### Performance figures are backward-looking only
+`analyseBasket` reports deposited, current value, net result, fees claimed and
+fees still owed, plus each leg's actual share against its target. There is no
+APR, no APY and no annualisation, and a test asserts none appears in the
+rendered output. Fees earned to date are a fact; a rate extrapolated from them
+is a forecast, and this product does not forecast.
+
+Two signals are surfaced rather than smoothed over:
+
+- **Cost-basis coverage.** The indexer reports `complete`, `partial` or
+  `unavailable` per position. Anything but complete means the PnL it reports
+  is off by an unknown amount, so the basket's figures are labelled unreliable.
+  A number that looks precise and is not is worse than no number.
+- **Locked value.** Value that cannot be withdrawn cannot be rebalanced, so a
+  drift figure covering it would suggest a correction nobody can make. The
+  share that is stuck is stated next to the drift.
+
+Drift is signed and the worst leg is chosen by absolute value: a leg that has
+fallen to half its target matters as much as one that has doubled, and
+looking only at overweight legs points at the wrong one.
