@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useWallet } from "@jup-ag/wallet-adapter";
 import { reconcile, type StoredBasket } from "@/lib/positions";
 import type { EnrichedPosition, WalletSummary } from "@/lib/walletPositions";
@@ -120,6 +121,7 @@ export function PositionsView({ store }: { store?: BasketStore }) {
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!owner) return;
@@ -163,6 +165,13 @@ export function PositionsView({ store }: { store?: BasketStore }) {
   );
   const quote = useMemo(() => inferQuote(chosen), [chosen]);
   const canCreate = chosen.length > 0 && quote !== null;
+
+  async function deleteBasket(id: string) {
+    if (!owner) return;
+    await resolvedStore.remove(owner, id);
+    setConfirmingDelete(null);
+    setBaskets(await resolvedStore.list(owner));
+  }
 
   async function create() {
     if (!owner) return;
@@ -220,12 +229,52 @@ export function PositionsView({ store }: { store?: BasketStore }) {
           aria-label={basket.name}
           className="rounded-card border border-line bg-surface"
         >
-          <div className="flex items-baseline justify-between border-b border-line px-5 py-3">
-            <h2 className="text-sm font-semibold text-ink">{basket.name}</h2>
-            <span className="text-xs text-muted">
-              {basket.positions.length} of {basket.legs.length} legs open
-            </span>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-5 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">{basket.name}</h2>
+              <p className="text-xs text-muted">
+                {basket.positions.length} of {basket.legs.length} legs open
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/?basket=${basket.id}`}
+                className="min-h-11 rounded-md border border-line px-3 py-2 text-xs font-medium text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              >
+                Edit
+              </Link>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(basket.id)}
+                className="min-h-11 rounded-md border border-line px-3 py-2 text-xs font-medium text-muted hover:text-negative focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              >
+                Delete
+              </button>
+            </div>
           </div>
+
+          {confirmingDelete === basket.id && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-line bg-caution-soft px-5 py-3">
+              <p className="flex-1 text-xs text-caution">
+                Delete “{basket.name}”? The positions stay open on Meteora;
+                only the grouping goes.
+              </p>
+              <button
+                type="button"
+                onClick={() => void deleteBasket(basket.id)}
+                className="min-h-11 rounded-md bg-negative px-3 py-2 text-xs font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              >
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(null)}
+                className="min-h-11 rounded-md border border-line px-3 py-2 text-xs font-medium text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              >
+                Keep it
+              </button>
+            </div>
+          )}
           <ul className="divide-y divide-line">
             {basket.positions.map((p) => (
               <PositionRow key={p.address} position={p as EnrichedPosition} />

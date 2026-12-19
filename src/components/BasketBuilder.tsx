@@ -64,7 +64,10 @@ function StatTile({
   );
 }
 
-export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
+export function BasketBuilder({
+  store,
+  basketId,
+}: { store?: BasketStore; basketId?: string } = {}) {
   const [quote, setQuote] = useState<QuoteAsset>(QUOTE_ASSETS[0]!);
   const [candidates, setCandidates] = useState<ApiCandidate[]>([]);
   const [loading, setLoading] = useState(false);
@@ -73,6 +76,10 @@ export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
   const [legs, setLegs] = useState<Leg[]>([]);
   const [amount, setAmount] = useState("");
   const [basketName, setBasketName] = useState("");
+  /** The basket being edited, once loaded. Null means this is a new one. */
+  const [editing, setEditing] = useState<StoredBasket | null>(null);
+  /** Legs waiting for their pools to load, when editing. */
+  const [pendingLegs, setPendingLegs] = useState<StoredBasket["legs"] | null>(null);
   const [saveState, setSaveState] = useState<
     { kind: "idle" } | { kind: "saved"; name: string } | { kind: "error"; message: string }
   >({ kind: "idle" });
@@ -85,6 +92,7 @@ export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
     setLoading(true);
     setError(null);
     setLegs([]);
+    setSaveState({ kind: "idle" });
     fetch(`/api/pools?quote=${quote.mint}`)
       .then(async (res) => {
         const body = await res.json();
@@ -179,6 +187,35 @@ export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
     [store],
   );
 
+  useEffect(() => {
+    if (!basketId || !owner) return;
+    let cancelled = false;
+    void resolvedStore.get(owner, basketId).then((found) => {
+      if (cancelled || !found) return;
+      setEditing(found);
+      setBasketName(found.name);
+      const asset = QUOTE_ASSETS.find((a) => a.mint === found.quoteMint);
+      if (asset) setQuote(asset);
+      // Legs cannot be applied yet: the pool list for this quote asset has
+      // not loaded, and the weights belong to tokens that are not on screen.
+      setPendingLegs(found.legs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [basketId, owner, resolvedStore]);
+
+  useEffect(() => {
+    if (!pendingLegs || candidates.length === 0) return;
+    setLegs(
+      pendingLegs.map((leg) => ({
+        tokenAddress: leg.tokenAddress,
+        weightBps: leg.weightBps,
+      })),
+    );
+    setPendingLegs(null);
+  }, [pendingLegs, candidates]);
+
   const { amount: balance } = useTokenBalance(quote.mint);
   const parsedAmount = parseAmount(amount, quote.decimals);
   const deposit = parsedAmount === null ? 0 : toUsd(parsedAmount, quote.decimals, quotePrice);
@@ -211,13 +248,16 @@ export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
     if (!owner) return;
     const name = basketName.trim() || `${quote.symbol} basket`;
     const basket: StoredBasket = {
+      // Editing keeps the identity and the creation time: this is the same
+      // basket, not a copy of it.
       id:
+        editing?.id ??
         globalThis.crypto?.randomUUID?.() ??
         `basket-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       name,
       quoteMint: quote.mint,
       quoteSymbol: quote.symbol,
-      createdAt: Date.now(),
+      createdAt: editing?.createdAt ?? Date.now(),
       legs: legs.map((leg) => {
         const candidate = byAddress.get(leg.tokenAddress);
         return {
@@ -231,7 +271,7 @@ export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
     try {
       await resolvedStore.save(owner, basket);
       setSaveState({ kind: "saved", name });
-      setBasketName("");
+      setEditing(basket);
     } catch (err) {
       setSaveState({
         kind: "error",
@@ -559,7 +599,7 @@ export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
                     onClick={() => void saveBasket()}
                     className="min-h-11 w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
                   >
-                    Save basket
+                    {editing ? "Update basket" : "Save basket"}
                   </button>
 
                   {!owner && (

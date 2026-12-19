@@ -69,13 +69,17 @@ function fakeStore(initial: StoredBasket[] = []): BasketStore & { saved: StoredB
   return {
     saved,
     async list() {
-      return saved;
+      // A copy, like the real store: returning the internal array would let
+      // a mutation go unnoticed by React.
+      return [...saved];
     },
     async get(_owner, id) {
       return saved.find((b) => b.id === id) ?? null;
     },
     async save(_owner, basket) {
-      saved.push(basket);
+      const i = saved.findIndex((b) => b.id === basket.id);
+      if (i === -1) saved.push(basket);
+      else saved[i] = basket;
     },
     async remove(_owner, id) {
       const i = saved.findIndex((b) => b.id === id);
@@ -227,5 +231,72 @@ describe("PositionsView", () => {
     await expectNoAxeViolations(container, {
       skip: { "color-contrast": "needs layout, checked in the browser audit" },
     });
+  });
+});
+
+
+describe("managing a saved basket", () => {
+  const BASKET: StoredBasket = {
+    id: "b1",
+    name: "My SOL basket",
+    quoteMint: SOL.address,
+    quoteSymbol: "SOL",
+    createdAt: 1,
+    legs: [
+      { tokenAddress: URMOM.address, symbol: "URMOM", poolAddress: "pool-urmom", weightBps: 10_000 },
+    ],
+  };
+
+  it("links to the builder to edit it", async () => {
+    mockPositions([apiPosition()]);
+    render(<PositionsView store={fakeStore([BASKET])} />);
+    const section = await screen.findByRole("region", { name: /My SOL basket/i });
+    expect(within(section).getByRole("link", { name: /edit/i })).toHaveAttribute(
+      "href",
+      "/?basket=b1",
+    );
+  });
+
+  it("deletes it once, after asking", async () => {
+    const user = userEvent.setup();
+    mockPositions([apiPosition()]);
+    const store = fakeStore([BASKET]);
+    render(<PositionsView store={store} />);
+
+    const section = await screen.findByRole("region", { name: /My SOL basket/i });
+    await user.click(within(section).getByRole("button", { name: /delete/i }));
+    // Deleting a grouping is cheap to redo but still a loss; it asks first.
+    await user.click(screen.getByRole("button", { name: /confirm delete/i }));
+
+    await waitFor(() => expect(store.saved).toHaveLength(0));
+  });
+
+  it("can be backed out of", async () => {
+    const user = userEvent.setup();
+    mockPositions([apiPosition()]);
+    const store = fakeStore([BASKET]);
+    render(<PositionsView store={store} />);
+
+    const section = await screen.findByRole("region", { name: /My SOL basket/i });
+    await user.click(within(section).getByRole("button", { name: /delete/i }));
+    await user.click(screen.getByRole("button", { name: /keep it/i }));
+
+    expect(store.saved).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /confirm delete/i })).toBeNull();
+  });
+
+  it("returns the positions to uncatalogued after deleting", async () => {
+    const user = userEvent.setup();
+    mockPositions([apiPosition()]);
+    const store = fakeStore([BASKET]);
+    render(<PositionsView store={store} />);
+
+    const section = await screen.findByRole("region", { name: /My SOL basket/i });
+    await user.click(within(section).getByRole("button", { name: /delete/i }));
+    await user.click(screen.getByRole("button", { name: /confirm delete/i }));
+
+    expect(
+      await screen.findByRole("region", { name: /not in a basket/i }),
+    ).toBeInTheDocument();
   });
 });

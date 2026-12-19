@@ -21,13 +21,17 @@ function fakeStore(): BasketStore & { saved: StoredBasket[] } {
   return {
     saved,
     async list() {
-      return saved;
+      // A copy, like the real store: returning the internal array would let
+      // a mutation go unnoticed by React.
+      return [...saved];
     },
     async get(_o, id) {
       return saved.find((b) => b.id === id) ?? null;
     },
     async save(_o, basket) {
-      saved.push(basket);
+      const i = saved.findIndex((b) => b.id === basket.id);
+      if (i === -1) saved.push(basket);
+      else saved[i] = basket;
     },
     async remove(_o, id) {
       const i = saved.findIndex((b) => b.id === id);
@@ -45,11 +49,33 @@ beforeEach(() => {
   });
 });
 
-async function renderLoaded(store?: BasketStore) {
-  const result = render(<BasketBuilder store={store} />);
+async function renderLoaded(store?: BasketStore, basketId?: string) {
+  const result = render(<BasketBuilder store={store} basketId={basketId} />);
   await screen.findByText(/tokens have a DAMM v2 pool/i);
   return result;
 }
+
+const SAVED: StoredBasket = {
+  id: "saved-1",
+  name: "Sats meta",
+  quoteMint: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+  quoteSymbol: "WBTC",
+  createdAt: 1_700_000_000_000,
+  legs: [
+    {
+      tokenAddress: "AAA111",
+      symbol: "ETCHY",
+      poolAddress: "GXDY5bnnkzWsNrQX15faXe1pGDuxp5bGRU4fXKoNfPiQ",
+      weightBps: 7_000,
+    },
+    {
+      tokenAddress: "BBB222",
+      symbol: "BCAT",
+      poolAddress: "AmwBErg7v39CRnwYirbG5Ssy7Ps3qHo6nA9ttmsZmfDm",
+      weightBps: 3_000,
+    },
+  ],
+};
 
 describe("BasketBuilder accessibility", () => {
   it("has no axe violations when loaded", async () => {
@@ -348,5 +374,104 @@ describe("saving a basket", () => {
     await user.click(screen.getByRole("button", { name: /save basket/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/i);
+  });
+});
+
+
+describe("editing a saved basket", () => {
+  function storeWith(basket: StoredBasket) {
+    const store = fakeStore();
+    store.saved.push(basket);
+    return store;
+  }
+
+  it("loads the saved legs and their weights", async () => {
+    const store = storeWith(SAVED);
+    await renderLoaded(store, "saved-1");
+
+    await waitFor(() =>
+      expect(screen.getByRole("slider", { name: /ETCHY weight/i })).toHaveValue(
+        "7000",
+      ),
+    );
+    expect(screen.getByRole("slider", { name: /BCAT weight/i })).toHaveValue("3000");
+    expect(screen.getByRole("checkbox", { name: /ETCHY/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("prefills the name and says it is editing", async () => {
+    const store = storeWith(SAVED);
+    await renderLoaded(store, "saved-1");
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: /basket name/i })).toHaveValue(
+        "Sats meta",
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: /update basket/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^save basket$/i })).toBeNull();
+  });
+
+  it("replaces the basket instead of saving a second copy", async () => {
+    const user = userEvent.setup();
+    const store = storeWith(SAVED);
+    await renderLoaded(store, "saved-1");
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: /basket name/i })).toHaveValue(
+        "Sats meta",
+      ),
+    );
+    await user.clear(screen.getByRole("textbox", { name: /basket name/i }));
+    await user.type(screen.getByRole("textbox", { name: /basket name/i }), "Renamed");
+    await user.click(screen.getByRole("button", { name: /update basket/i }));
+
+    await waitFor(() => expect(store.saved[0]!.name).toBe("Renamed"));
+    expect(store.saved).toHaveLength(1);
+    expect(store.saved[0]!.id).toBe("saved-1");
+  });
+
+  it("keeps the original creation time", async () => {
+    const user = userEvent.setup();
+    const store = storeWith(SAVED);
+    await renderLoaded(store, "saved-1");
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: /basket name/i })).toHaveValue(
+        "Sats meta",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: /update basket/i }));
+
+    await waitFor(() => expect(store.saved).toHaveLength(1));
+    expect(store.saved[0]!.createdAt).toBe(1_700_000_000_000);
+  });
+
+  it("selects the asset the basket is denominated in", async () => {
+    const store = storeWith({ ...SAVED, quoteMint: "So11111111111111111111111111111111111111112", quoteSymbol: "SOL" });
+    await renderLoaded(store, "saved-1");
+
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "SOL" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      ),
+    );
+  });
+
+  it("falls back to a new basket when the id is unknown", async () => {
+    const user = userEvent.setup();
+    const store = storeWith(SAVED);
+    await renderLoaded(store, "does-not-exist");
+    // The save panel only exists once something is in the basket.
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    expect(
+      screen.getByRole("button", { name: /^save basket$/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /basket name/i })).toHaveValue("");
   });
 });
