@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -48,13 +49,60 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
-        <header className="border-b border-white/10">
-          <div className="mx-auto flex max-w-6xl items-baseline gap-3 px-6 py-4">
-            <span className="text-lg font-semibold tracking-tight">Baskets</span>
-            <span className="text-sm text-white/40">Meteora DAMM v2</span>
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:text-ink focus:outline focus:outline-2 focus:outline-brand"
+        >
+          Skip to content
+        </a>
+
+        <div className="flex min-h-screen">
+          <nav
+            aria-label="Sections"
+            className="hidden w-56 shrink-0 flex-col border-r border-line bg-surface lg:flex"
+          >
+            <div className="border-b border-line px-5 py-4">
+              <Link
+                href="/"
+                className="text-base font-semibold tracking-tight text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              >
+                Baskets
+              </Link>
+              <p className="mt-0.5 text-xs text-muted">Meteora DAMM v2</p>
+            </div>
+            <ul className="space-y-1 p-3 text-sm">
+              <li>
+                <Link
+                  href="/"
+                  aria-current="page"
+                  className="block rounded-md bg-brand-soft px-3 py-2 font-medium text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  Build a basket
+                </Link>
+              </li>
+            </ul>
+          </nav>
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="border-b border-line bg-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 lg:px-8">
+                <Link
+                  href="/"
+                  className="text-base font-semibold tracking-tight text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:hidden"
+                >
+                  Baskets
+                </Link>
+                <p className="text-xs uppercase tracking-wide text-muted">
+                  Solana · Meteora DAMM v2
+                </p>
+              </div>
+            </header>
+
+            <main id="content" className="flex-1 px-5 py-6 lg:px-8 lg:py-8">
+              {children}
+            </main>
           </div>
-        </header>
-        <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+        </div>
       </body>
     </html>
   );

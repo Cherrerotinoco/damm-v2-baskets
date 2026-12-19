@@ -1,10 +1,40 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; }
+/*
+ * Design tokens. Everything visual references these, so restyling the product
+ * means editing this block and nothing else. Each becomes a Tailwind utility:
+ * --color-surface gives bg-surface, text-surface, border-surface, and so on.
+ *
+ * The muted greys are deliberately darker than a typical admin template's.
+ * tests/browser/contrast.test.ts enforces WCAG AA on every piece of text, and
+ * the lighter greys this palette was modelled on do not pass.
+ */
+@theme {
+  --color-page: #f3f3f9;
+  --color-surface: #ffffff;
+  --color-line: #e3e5ea;
+
+  --color-ink: #1c2029;
+  --color-muted: #5b6072;
+  --color-faint: #6b7183;
+
+  --color-brand: #405189;
+  --color-brand-soft: #eef0f7;
+  --color-positive: #0a7f6f;
+  --color-negative: #c73b25;
+  --color-caution: #8a6100;
+  --color-caution-soft: #fff6e2;
+
+  --radius-card: 0.5rem;
+}
+
+:root {
+  color-scheme: light;
+}
 
 body {
-  background: #0b0d12;
-  color: #e7e9ee;
+  background: var(--color-page);
+  color: var(--color-ink);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -22,8 +52,10 @@ body {
 }
 
 /*
- * Range inputs get a 44px hit area (WCAG 2.5.5) while the visible track stays
- * slim. Without this the native control is 16px tall and hostile on touch.
+ * Range inputs get a 44px hit area while the visible track stays slim.
+ * The native control is 16px tall, which is hostile on touch.
+ * `appearance: none` forfeits the user-agent exemption to WCAG 2.5.8, so the
+ * thumb is sized 24px rather than the 20px a purely visual design would want.
  */
 input[type="range"] {
   -webkit-appearance: none;
@@ -35,34 +67,35 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
-  background: rgb(255 255 255 / 0.15);
+  background: var(--color-line);
 }
 
 input[type="range"]::-moz-range-track {
   height: 6px;
   border-radius: 9999px;
-  background: rgb(255 255 255 / 0.15);
+  background: var(--color-line);
 }
 
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  margin-top: -7px;
-  height: 20px;
-  width: 20px;
+  margin-top: -9px;
+  height: 24px;
+  width: 24px;
   border-radius: 9999px;
-  background: rgb(125 211 252);
+  border: 2px solid var(--color-surface);
+  background: var(--color-brand);
 }
 
 input[type="range"]::-moz-range-thumb {
-  height: 20px;
-  width: 20px;
-  border: 0;
+  height: 24px;
+  width: 24px;
+  border: 2px solid var(--color-surface);
   border-radius: 9999px;
-  background: rgb(125 211 252);
+  background: var(--color-brand);
 }
 
 input[type="range"]:focus-visible {
-  outline: 2px solid rgb(56 189 248);
+  outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }

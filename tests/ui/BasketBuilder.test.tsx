@@ -84,12 +84,31 @@ describe("BasketBuilder accessibility", () => {
     expect(status).toHaveTextContent(/2 tokens have a DAMM v2 pool/i);
   });
 
-  it("announces risk warnings as they appear", async () => {
+  it("announces risk warnings politely as they appear", async () => {
     const user = userEvent.setup();
     await renderLoaded();
     await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+
+    // Deliberately polite, not assertive. The warnings recompute on every
+    // slider movement and every keystroke in the deposit field; role="alert"
+    // would interrupt a screen-reader user continuously while they drag.
+    const regions = await screen.findAllByRole("status");
+    const warnings = regions.find((r) => /no 24h volume/i.test(r.textContent ?? ""));
+    expect(warnings).toBeDefined();
+    expect(warnings).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("announces a failed load assertively", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "upstream exploded" }), { status: 502 }),
+      ),
+    );
+    render(<BasketBuilder />);
+    // A failure the user cannot otherwise detect does warrant interrupting.
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/no 24h volume/i);
+    expect(alert).toHaveTextContent(/upstream exploded/i);
   });
 });
 

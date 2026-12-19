@@ -92,9 +92,9 @@ describe("text never collides", () => {
 
       const overlaps = await page.evaluate(() => {
         const bad: { row: number; overlapPx: number }[] = [];
-        document.querySelectorAll("ul.divide-y > li").forEach((li, row) => {
-          const badge = li.querySelector("span.rounded");
-          const right = li.querySelector("div.shrink-0.text-right");
+        document.querySelectorAll("[data-testid=token-row]").forEach((li, row) => {
+          const badge = li.querySelector("[data-testid=token-badge]");
+          const right = li.querySelector("[data-testid=token-metrics]");
           if (!badge || !right) return;
           const a = badge.getBoundingClientRect();
           const b = right.getBoundingClientRect();
@@ -167,7 +167,7 @@ describe("layout uses the width it is given", () => {
     const page = await openPage(768, 1024);
     const columns = await page.evaluate(
       () =>
-        getComputedStyle(document.querySelector("div.grid") as Element)
+        getComputedStyle(document.querySelector("[data-testid=builder-grid]") as Element)
           .gridTemplateColumns,
     );
     // A single track means the basket panel is pushed a full screen below the
@@ -181,7 +181,7 @@ describe("layout uses the width it is given", () => {
     await selectTokens(page, 3);
     await page.waitForTimeout(150);
     const asideTop = await page.evaluate(
-      () => (document.querySelector("aside") as Element).getBoundingClientRect().top,
+      () => (document.querySelector("[data-testid=basket-panel]") as Element).getBoundingClientRect().top,
     );
     expect(asideTop).toBeLessThan(1024);
     await page.close();
