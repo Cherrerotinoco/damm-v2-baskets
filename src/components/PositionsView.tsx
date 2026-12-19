@@ -11,6 +11,7 @@ import { createLocalBasketStore } from "@/lib/storage/localBasketStore";
 import { safePoolUrl } from "@/lib/meteoraLinks";
 import { usd, pct } from "@/lib/format";
 import { analyseBasket } from "@/lib/analytics";
+import { PoolPriceChart, type Candle } from "@/components/PoolPriceChart";
 
 type ApiRow = Omit<EnrichedPosition, "unlockedLiquidity"> & { held: boolean };
 
@@ -27,7 +28,8 @@ function PositionRow({
 }) {
   const href = safePoolUrl(position.pool);
   return (
-    <li className="flex items-center gap-3 px-5 py-3 text-sm">
+    <li className="text-sm">
+      <div className="flex items-center gap-3 px-5 py-3">
       {selectable && (
         <button
           type="button"
@@ -83,7 +85,70 @@ function PositionRow({
           {position.pnlPct.toFixed(1)}%
         </div>
       </div>
+      </div>
+      <PositionChart position={position} />
     </li>
+  );
+}
+
+
+/**
+ * A position's pool price over time, fetched only when asked for.
+ *
+ * Ten positions would otherwise mean ten OHLCV requests on page load, against
+ * an API limited to ten requests a second.
+ */
+function PositionChart({ position }: { position: EnrichedPosition }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<{
+    candles: Candle[];
+    reachesOpening: boolean;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (!next || data) return;
+    try {
+      const res = await fetch(
+        `/api/ohlcv?pool=${position.pool}&openedAt=${position.createdAt}`,
+      );
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setData({ candles: body.candles, reachesOpening: body.reachesOpening });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <div className="px-5 pb-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => void toggle()}
+        className="min-h-11 text-xs text-muted underline decoration-dotted underline-offset-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      >
+        {open ? "Hide" : "Show"} chart for {position.poolName}
+      </button>
+      {open && error && (
+        <p role="alert" className="mt-2 text-xs text-negative">
+          {error}
+        </p>
+      )}
+      {open && data && (
+        <div className="mt-2">
+          <PoolPriceChart
+            poolName={position.poolName}
+            quoteSymbol={position.tokenY.symbol}
+            candles={data.candles}
+            openedAt={position.createdAt}
+            reachesOpening={data.reachesOpening}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

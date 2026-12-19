@@ -174,3 +174,35 @@ Two signals are surfaced rather than smoothed over:
 Drift is signed and the worst leg is chosen by absolute value: a leg that has
 fallen to half its target matters as much as one that has doubled, and
 looking only at overweight legs points at the wrong one.
+
+### The OHLCV endpoint caps at 100 candles, and fails silently past it
+`GET /pools/{address}/ohlcv` returns an **empty array**, not a truncated
+series and not an error, when the requested window exceeds 100 candles.
+Verified live: 99 days of `24h` candles returns 100 points, 100 days returns
+none. Without explicit `start_time`/`end_time` it returns only 10 points.
+Accepted timeframes are `5m`, `1h`, `4h`, `12h`, `24h`; `15m` and `7d` return
+a non-JSON error body.
+
+`chartWindow()` therefore picks the interval from the span rather than the
+other way round. A naive client asks for a year of daily candles and renders
+"no price history" for a pool with eighteen months of it.
+
+The practical consequence, stated in the UI rather than hidden: a position
+opened more than about 100 days ago cannot have its opening marked, because
+the data does not reach back that far. The chart says so instead of drawing
+the marker at the left edge as though that were when it happened.
+
+### The chart plots pool price, not position value
+It is labelled "price", never "performance". An LP's value does not track the
+pair price one-for-one — that gap is divergence loss — and there is no
+endpoint for a position's historical value, so charting one would mean
+inventing it.
+
+Built following the dataviz skill: single series so no categorical palette,
+series colour `#2563eb` validated against the white surface (the brand
+`#405189` fails the chroma floor and reads grey as a data mark), direct value
+labels instead of a y-axis, a crosshair on hover, and a table view behind
+"Show the numbers" so the figures are not only a picture.
+
+Looking at the rendered output caught what the tests did not: the first
+version had no value anywhere, so the reader saw a shape with no scale.

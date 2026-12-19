@@ -405,3 +405,58 @@ describe("basket performance", () => {
       .toBeInTheDocument();
   });
 });
+
+
+describe("per-position chart", () => {
+  it("is not fetched until asked for", async () => {
+    mockPositions([apiPosition()]);
+    render(<PositionsView store={fakeStore()} />);
+    await screen.findByRole("region", { name: /not in a basket/i });
+    const calls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls.some(([url]) => String(url).includes("/api/ohlcv"))).toBe(false);
+  });
+
+  it("loads the pool's price history on request", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        if (String(url).includes("/api/ohlcv")) {
+          return new Response(
+            JSON.stringify({
+              pool: "pool-urmom",
+              timeframe: "24h",
+              reachesOpening: true,
+              candles: [
+                { t: 1_797_000_000, close: 1, volume: 0 },
+                { t: 1_797_086_400, close: 2, volume: 0 },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            wallet: PUBKEY,
+            summary: {
+              positions: 1,
+              valueUsd: 8,
+              unclaimedFeesUsd: 0,
+              depositedUsd: 10,
+              pnlUsd: -2,
+              pnlPct: -20,
+            },
+            positions: [apiPosition()],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
+
+    render(<PositionsView store={fakeStore()} />);
+    await screen.findByRole("region", { name: /not in a basket/i });
+    await user.click(screen.getByRole("button", { name: /chart for URMOM-SOL/i }));
+
+    expect(await screen.findByText(/URMOM-SOL price/i)).toBeInTheDocument();
+  });
+});
