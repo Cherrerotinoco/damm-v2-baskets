@@ -206,3 +206,27 @@ labels instead of a y-axis, a crosshair on hover, and a table view behind
 
 Looking at the rendered output caught what the tests did not: the first
 version had no value anywhere, so the reader saw a shape with no scale.
+
+### Basket charts are small multiples, not one chart with every line
+Four lines need a four-slot categorical palette, and the validated fourth slot
+puts yellow beside orange: under `--pairs all` they sit at ΔE 12.4, below the
+15 floor where full-colour readers can still separate them. On a shared chart
+every pair is visually adjacent, so all-pairs is the standard that applies,
+and the guidance is to facet rather than cut series.
+
+So one panel per market, every panel on one y-scale indexed to 100 at the
+window's start. Prices in different quote assets are not comparable; relative
+movement is. The 100 baseline is always inside the domain — without it two
+charts that both rose look like two that both fell.
+
+### Market cap is the price curve in different units, and says so
+There is no historical supply anywhere in the API, so market cap is today's
+reported figure scaled by the price ratio. Holding supply constant makes it
+price times a constant: **the shape is identical**. It is worth offering
+because "$1.5M" reads where "0.0000342 WBTC" does not, but the panel states
+that it reveals nothing the price chart does not.
+
+A second assumption applies whenever the quote asset is not a dollar
+stablecoin: the candles price the token in WBTC or SOL, so converting to
+dollars assumes that asset held its dollar value over the window. It did not.
+The UI names the quote assets concerned rather than burying it.

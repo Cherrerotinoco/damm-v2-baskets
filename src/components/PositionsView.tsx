@@ -12,6 +12,7 @@ import { safePoolUrl } from "@/lib/meteoraLinks";
 import { usd, pct } from "@/lib/format";
 import { analyseBasket } from "@/lib/analytics";
 import { PoolPriceChart, type Candle } from "@/components/PoolPriceChart";
+import { BasketChart, type BasketChartLeg } from "@/components/BasketChart";
 
 type ApiRow = Omit<EnrichedPosition, "unlockedLiquidity"> & { held: boolean };
 
@@ -146,6 +147,75 @@ function PositionChart({ position }: { position: EnrichedPosition }) {
             openedAt={position.createdAt}
             reachesOpening={data.reachesOpening}
           />
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+/**
+ * Every market in a basket, side by side. Fetched on request: a basket with
+ * five legs is five OHLCV calls, against an API limited to ten a second.
+ */
+function BasketCharts({ basket }: { basket: ReconciledBasket }) {
+  const [open, setOpen] = useState(false);
+  const [legs, setLegs] = useState<BasketChartLeg[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (!next || legs) return;
+    try {
+      const loaded = await Promise.all(
+        (basket.positions as EnrichedPosition[]).map(async (p) => {
+          const res = await fetch(
+            `/api/ohlcv?pool=${p.pool}&openedAt=${p.createdAt}`,
+          );
+          const body = await res.json();
+          if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+          const paired =
+            p.tokenX.address === basket.quoteMint ? p.tokenY : p.tokenX;
+          const quote =
+            p.tokenX.address === basket.quoteMint ? p.tokenX : p.tokenY;
+          return {
+            poolName: p.poolName,
+            symbol: paired.symbol,
+            quoteSymbol: quote.symbol,
+            candles: body.candles as Candle[],
+            openedAt: p.createdAt,
+            reachesOpening: body.reachesOpening as boolean,
+            marketCap: (body.marketCaps?.[paired.address] ?? null) as number | null,
+          };
+        }),
+      );
+      setLegs(loaded);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (basket.positions.length === 0) return null;
+
+  return (
+    <div className="border-b border-line px-5 py-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => void toggle()}
+        className="min-h-11 text-xs text-muted underline decoration-dotted underline-offset-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      >
+        {open ? "Hide" : "Show"} charts for {basket.name}
+      </button>
+      {open && error && (
+        <p role="alert" className="mt-2 text-xs text-negative">
+          {error}
+        </p>
+      )}
+      {open && legs && (
+        <div className="mt-3">
+          <BasketChart legs={legs} />
         </div>
       )}
     </div>
@@ -416,6 +486,8 @@ export function PositionsView({ store }: { store?: BasketStore }) {
             </div>
           )}
           <BasketPerformance basket={basket} />
+
+          <BasketCharts basket={basket} />
 
           <ul className="divide-y divide-line">
             {basket.positions.map((p) => (

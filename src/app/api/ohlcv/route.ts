@@ -41,15 +41,31 @@ export async function GET(request: Request) {
   url.searchParams.set("end_time", String(window.endTime));
 
   try {
-    const res = await fetch(url, { next: { revalidate: 120 } });
+    // The positions endpoint does not carry market caps, so the pool is
+    // fetched alongside the candles to get them. Cached, and in parallel.
+    const [res, poolRes] = await Promise.all([
+      fetch(url, { next: { revalidate: 120 } }),
+      fetch(`${BASE}/pools/${pool}`, { next: { revalidate: 300 } }),
+    ]);
     if (!res.ok) {
       throw new Error(`Meteora OHLCV ${res.status}`);
     }
     const body = (await res.json()) as { data?: Candle[] };
+    const poolBody = poolRes.ok
+      ? ((await poolRes.json()) as {
+          token_x?: { address?: string; market_cap?: number };
+          token_y?: { address?: string; market_cap?: number };
+        })
+      : {};
+
     return NextResponse.json({
       pool,
       timeframe: window.timeframe,
       reachesOpening: window.reachesOpening,
+      marketCaps: {
+        [poolBody.token_x?.address ?? "x"]: poolBody.token_x?.market_cap ?? null,
+        [poolBody.token_y?.address ?? "y"]: poolBody.token_y?.market_cap ?? null,
+      },
       candles: (body.data ?? []).map((c) => ({
         t: c.timestamp,
         close: c.close,
