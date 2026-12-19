@@ -5,6 +5,7 @@ import { QUOTE_ASSETS, type QuoteAsset } from "@/lib/quoteAssets";
 import { equalWeights } from "@/lib/basket";
 import { usd, pct } from "@/lib/format";
 import { portfolioUrl, safePoolUrl } from "@/lib/meteoraLinks";
+import { TVL_FLOORS, defaultTvlFloor, formatTvlFloor } from "@/lib/tvlFilter";
 
 type ApiCandidate = {
   token: {
@@ -63,7 +64,7 @@ export function BasketBuilder() {
   const [search, setSearch] = useState("");
   const [legs, setLegs] = useState<Leg[]>([]);
   const [deposit, setDeposit] = useState(5_000);
-  const [hideRisky, setHideRisky] = useState(true);
+  const [minTvl, setMinTvl] = useState(defaultTvlFloor());
   const quoteRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -99,7 +100,7 @@ export function BasketBuilder() {
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
     return candidates
-      .filter((c) => !hideRisky || c.tvl >= 10_000)
+      .filter((c) => c.tvl >= minTvl)
       .filter(
         (c) =>
           term.length === 0 ||
@@ -108,7 +109,7 @@ export function BasketBuilder() {
           c.token.address.toLowerCase() === term,
       )
       .slice(0, 60);
-  }, [candidates, search, hideRisky]);
+  }, [candidates, search, minTvl]);
 
   function toggle(address: string) {
     setLegs((current) => {
@@ -268,15 +269,26 @@ export function BasketBuilder() {
                 placeholder={`Search tokens with a ${quote.symbol} pool…`}
                 className={`${inputClass} w-full flex-none sm:w-auto sm:min-w-[12rem] sm:flex-1`}
               />
-              <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 py-2 text-xs text-muted">
-                <input
-                  type="checkbox"
-                  checked={hideRisky}
-                  onChange={(e) => setHideRisky(e.target.checked)}
-                  className="h-6 w-6 accent-[var(--color-brand)]"
-                />
-                Hide pools under $10k
-              </label>
+              <div className="flex shrink-0 items-center gap-2">
+                <label
+                  htmlFor="min-tvl"
+                  className="text-xs font-medium text-muted"
+                >
+                  Minimum pool depth
+                </label>
+                <select
+                  id="min-tvl"
+                  value={minTvl}
+                  onChange={(e) => setMinTvl(Number(e.target.value))}
+                  className="min-h-11 rounded-md border border-line bg-surface px-2 py-2 text-base text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  {TVL_FLOORS.map((floor) => (
+                    <option key={floor.value} value={floor.value}>
+                      {floor.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {loading && (
@@ -297,7 +309,7 @@ export function BasketBuilder() {
                 {candidates.length} tokens have a DAMM v2 pool against{" "}
                 {quote.symbol}
                 {` · showing ${visible.length}`}
-                {hideRisky && " above $10k"}
+                {minTvl > 0 && ` above ${formatTvlFloor(minTvl)}`}
                 {search.trim() && ` matching "${search.trim()}"`}
               </p>
             )}

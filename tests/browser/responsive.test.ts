@@ -58,9 +58,7 @@ describe("touch targets", () => {
           "[role=radiogroup] [role=radio]",
           "#token-search",
           "#deposit",
-          // WCAG 2.5.5 sizes the *target*: for a checkbox wrapped in a label,
-          // the whole label is clickable, so that is the hit area to measure.
-          "label:has(input[type=checkbox])",
+          "#min-tvl",
           "input[type=range]",
         ];
         const bad: { selector: string; w: number; h: number }[] = [];

@@ -166,3 +166,41 @@ describe("verifiability on Meteora", () => {
     expect(screen.getByText(/your own wallet/i)).toBeInTheDocument();
   });
 });
+
+describe("TVL floor", () => {
+  it("offers a labelled minimum-depth control", async () => {
+    await renderLoaded();
+    expect(
+      screen.getByRole("combobox", { name: /minimum pool depth/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts at $10k and says so in the results line", async () => {
+    await renderLoaded();
+    const status = screen.getByText(/tokens have a DAMM v2 pool/i);
+    expect(status).toHaveTextContent(/\$10k/);
+  });
+
+  it("hides pools below the chosen floor", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    // BCAT's pool holds $23,737, ETCHY's $195,758.
+    expect(screen.getByRole("checkbox", { name: /BCAT/ })).toBeInTheDocument();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /minimum pool depth/i }),
+      "50000",
+    );
+    expect(screen.queryByRole("checkbox", { name: /BCAT/ })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /ETCHY/ })).toBeInTheDocument();
+  });
+
+  it("shows everything when the floor is removed", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /minimum pool depth/i }),
+      "0",
+    );
+    expect(screen.getByRole("checkbox", { name: /BCAT/ })).toBeInTheDocument();
+  });
+});
