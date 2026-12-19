@@ -2,6 +2,7 @@
   "name": "damm-v2-baskets",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@10.28.0",
   "description": "Non-custodial multi-pool LP basket manager on Meteora DAMM v2",
   "type": "module",
   "engines": {
