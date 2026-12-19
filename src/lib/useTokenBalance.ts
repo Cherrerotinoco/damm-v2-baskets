@@ -2,19 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useWallet } from "@jup-ag/wallet-adapter";
-import { Connection, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-
-/**
- * Wrapped SOL is the native balance, not an SPL account, so it is read
- * differently from every other mint.
- */
-const WRAPPED_SOL = "So11111111111111111111111111111111111111112";
-
-function rpcUrl(): string {
-  // The public endpoint is heavily rate limited and will fail under any real
-  // use. Set NEXT_PUBLIC_RPC_URL to your own provider before shipping.
-  return process.env.NEXT_PUBLIC_RPC_URL ?? "https://api.mainnet-beta.solana.com";
-}
 
 export type TokenBalance = {
   /** Base units held, or null while unknown (no wallet, loading, or failed). */
@@ -26,11 +13,15 @@ export type TokenBalance = {
 /**
  * Reads the connected wallet's balance of one mint.
  *
- * Thin by design: it wires a web3.js call to React state and owns no logic
- * worth testing in isolation. The arithmetic it feeds lives in lib/amount.ts,
- * which is covered.
+ * Goes through our own /api/balance rather than talking to an RPC from the
+ * browser: the provider URL carries an API key, and anything the browser can
+ * reach, anyone can read. See src/app/api/balance/route.ts.
+ *
+ * Thin by design — it wires a fetch to React state and owns no logic worth
+ * testing in isolation. The arithmetic it feeds lives in lib/amount.ts and the
+ * parsing in lib/solanaAddress.ts, both covered.
  */
-export function useTokenBalance(mint: string, decimals: number): TokenBalance {
+export function useTokenBalance(mint: string): TokenBalance {
   const { publicKey, connected } = useWallet();
   const [state, setState] = useState<TokenBalance>({
     amount: null,
@@ -44,36 +35,21 @@ export function useTokenBalance(mint: string, decimals: number): TokenBalance {
       return;
     }
 
-    let cancelled = false;
+    const owner = publicKey.toBase58();
+    const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
 
-    const connection = new Connection(rpcUrl(), "confirmed");
-
-    const read = async (): Promise<bigint> => {
-      if (mint === WRAPPED_SOL) {
-        const lamports = await connection.getBalance(publicKey);
-        // Native SOL always has 9 decimals, whatever the caller passed.
-        void LAMPORTS_PER_SOL;
-        return BigInt(lamports);
-      }
-      const accounts = await connection.getParsedTokenAccountsByOwner(
-        publicKey,
-        { mint: new PublicKey(mint) },
-      );
-      // A wallet can hold several accounts for one mint; the balance is all
-      // of them, not just the associated one.
-      return accounts.value.reduce((total, { account }) => {
-        const raw = account.data.parsed?.info?.tokenAmount?.amount;
-        return total + (raw ? BigInt(raw) : 0n);
-      }, 0n);
-    };
-
-    read()
-      .then((amount) => {
-        if (!cancelled) setState({ amount, loading: false, error: null });
+    fetch(`/api/balance?owner=${owner}&mint=${mint}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const body = (await res.json()) as { amount?: string; error?: string };
+        if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+        return BigInt(body.amount ?? "0");
       })
+      .then((amount) => setState({ amount, loading: false, error: null }))
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setState({
           amount: null,
           loading: false,
@@ -81,10 +57,8 @@ export function useTokenBalance(mint: string, decimals: number): TokenBalance {
         });
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [connected, publicKey, mint, decimals]);
+    return () => controller.abort();
+  }, [connected, publicKey, mint]);
 
   return state;
 }

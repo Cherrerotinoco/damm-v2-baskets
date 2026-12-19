@@ -159,7 +159,7 @@ export function BasketBuilder() {
     [quoteIndex],
   );
 
-  const { amount: balance } = useTokenBalance(quote.mint, quote.decimals);
+  const { amount: balance } = useTokenBalance(quote.mint);
   const parsedAmount = parseAmount(amount, quote.decimals);
   const deposit = parsedAmount === null ? 0 : toUsd(parsedAmount, quote.decimals, quotePrice);
 
