@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QUOTE_ASSETS, type QuoteAsset } from "@/lib/quoteAssets";
 import { equalWeights } from "@/lib/basket";
 import { usd, pct } from "@/lib/format";
+import { portfolioUrl, safePoolUrl } from "@/lib/meteoraLinks";
 
 type ApiCandidate = {
   token: {
@@ -309,6 +310,7 @@ export function BasketBuilder() {
           >
             {visible.map((c) => {
               const selected = legs.some((l) => l.tokenAddress === c.token.address);
+              const poolHref = safePoolUrl(c.poolAddress);
               return (
                 <li
                   key={c.token.address}
@@ -346,7 +348,19 @@ export function BasketBuilder() {
                       )}
                     </div>
                     <div className="truncate text-xs text-muted">
-                      {c.poolName}
+                      {poolHref ? (
+                        <a
+                          href={poolHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${c.poolName} on Meteora`}
+                          className="underline decoration-dotted underline-offset-2 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                        >
+                          {c.poolName}
+                        </a>
+                      ) : (
+                        c.poolName
+                      )}
                       {c.alternativeCount > 1 && ` · ${c.alternativeCount} pools`}
                     </div>
                   </div>
@@ -466,6 +480,20 @@ export function BasketBuilder() {
                 <span className="font-medium text-ink">{usd(deposit / 2)}</span>{" "}
                 spread across the tokens above, plus the trading fees those
                 pools earn.
+              </p>
+              <p className="mt-2 leading-relaxed text-muted">
+                Each leg is a position in a pool that already exists, opened
+                from your own wallet. Nothing is held here: the positions are
+                yours and show up on{" "}
+                <a
+                  href={portfolioUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-dotted underline-offset-2 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  Meteora
+                </a>{" "}
+                like any other.
               </p>
               <p className="mt-2 leading-relaxed text-muted">
                 You never pick a price range. In DAMM v2 the range is a property

@@ -19,13 +19,17 @@ tested, say so in `docs/decisions.md` with the reason.
 
 ## The test projects
 
-`pnpm test` runs three Vitest projects:
+`pnpm test` runs three Vitest projects; `pnpm test:browser` runs a fourth.
 
 | Project | Command | What it covers |
 | --- | --- | --- |
 | `unit` | `pnpm test:unit` | Pure logic. No DOM, no network, no chain. |
 | `ui` | `pnpm test:ui` | Rendered markup, accessibility, metadata, behaviour. jsdom. |
 | `chain` | `pnpm test:chain` | On-chain behaviour against the real `cp-amm` binary under LiteSVM. |
+| `browser` | `pnpm test:browser` | Geometry, overflow, touch targets, colour contrast. Builds, then drives Chromium. |
+
+`pnpm test:all` runs everything. The browser project needs Chromium; set
+`PLAYWRIGHT_CHROMIUM_PATH` when it is not where Playwright installed it.
 
 ## Frontend rules enforced by tests
 
@@ -44,8 +48,9 @@ These are asserted in `tests/ui/`, so breaking one fails the build:
   yield, APY or profit — this product does not promise returns, and that rule
   is enforced, not just documented.
 
-Contrast and touch-target size need a real browser; they are not covered by the
-jsdom suite. See `docs/decisions.md`.
+Contrast and touch-target size are covered by the `browser` project, not the
+jsdom one. Colours are composited through a canvas before measuring, because
+Tailwind emits `oklab()` and naive RGB maths gets it wrong.
 
 ## Honesty rules for UI copy
 
@@ -53,3 +58,17 @@ Risk signals are labelled, never hidden: unverified tokens, live freeze
 authorities, thin pools, zero-volume pools, and the share of a pool an
 allocation represents. Do not soften a warning to make a basket look better,
 and do not state a property of a pool the code has not actually checked.
+
+## What this product is
+
+An aggregation layer, not a custodian. Positions are opened from the user's own
+wallet, in pools that already exist, and are visible on Meteora like any other.
+Nothing is pooled between users, there are no shares and there is no vault.
+
+Two words that must not be used loosely:
+
+- We open **positions**. We do not create **pools**. Creating a pool means
+  setting its initial price and being its only LP; joining one means supplying
+  liquidity next to everyone else's. Never let UI copy blur the two.
+- Every leg links out to its pool on Meteora. That link is the evidence the
+  product holds nothing, so it is a feature, not decoration.

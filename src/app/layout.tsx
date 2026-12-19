@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { WalletProvider } from "@/components/wallet/WalletProvider";
+import { ConnectWallet } from "@/components/wallet/ConnectWallet";
 import "./globals.css";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -49,6 +51,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
+        <WalletProvider>
         <a
           href="#content"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:text-ink focus:outline focus:outline-2 focus:outline-brand"
@@ -92,9 +95,12 @@ export default function RootLayout({
                 >
                   Baskets
                 </Link>
-                <p className="text-xs uppercase tracking-wide text-muted">
-                  Solana · Meteora DAMM v2
-                </p>
+                <div className="flex items-center gap-4">
+                  <p className="hidden text-xs uppercase tracking-wide text-muted sm:block">
+                    Solana · Meteora DAMM v2
+                  </p>
+                  <ConnectWallet />
+                </div>
               </div>
             </header>
 
@@ -103,6 +109,7 @@ export default function RootLayout({
             </main>
           </div>
         </div>
+        </WalletProvider>
       </body>
     </html>
   );

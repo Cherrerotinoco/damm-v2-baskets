@@ -146,3 +146,23 @@ describe("BasketBuilder behaviour", () => {
     expect(await screen.findByText(/you are the market/i)).toBeInTheDocument();
   });
 });
+
+describe("verifiability on Meteora", () => {
+  it("links every listed token to its pool on Meteora", async () => {
+    await renderLoaded();
+    const link = screen.getByRole("link", { name: /ETCHY-WBTC on Meteora/i });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://app.meteora.ag/dammv2/GXDY5bnnkzWsNrQX15faXe1pGDuxp5bGRU4fXKoNfPiQ",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  it("explains that positions live in the user's own wallet", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    expect(screen.getByText(/your own wallet/i)).toBeInTheDocument();
+  });
+});

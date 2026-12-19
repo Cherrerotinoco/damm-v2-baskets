@@ -26,14 +26,17 @@
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.0",
+    "@jup-ag/wallet-adapter": "^0.2.6",
     "@meteora-ag/cp-amm-sdk": "1.5.1",
     "@solana/spl-token": "^0.4.8",
     "@solana/web3.js": "^1.95.3",
     "bn.js": "^5.2.2",
+    "decimal.js": "^10.6.0",
     "dotenv": "^16.4.5",
     "next": "^15.5.31",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "styled-components": "^6.7.0"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.21.2",
