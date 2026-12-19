@@ -1,0 +1,315 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useWallet } from "@jup-ag/wallet-adapter";
+import { reconcile, type StoredBasket } from "@/lib/positions";
+import type { EnrichedPosition, WalletSummary } from "@/lib/walletPositions";
+import { basketFromPositions, inferQuote } from "@/lib/basketFromPositions";
+import type { BasketStore } from "@/lib/storage/basketStore";
+import { createLocalBasketStore } from "@/lib/storage/localBasketStore";
+import { safePoolUrl } from "@/lib/meteoraLinks";
+import { usd, pct } from "@/lib/format";
+
+type ApiRow = Omit<EnrichedPosition, "unlockedLiquidity"> & { held: boolean };
+
+function PositionRow({
+  position,
+  selectable,
+  selected,
+  onToggle,
+}: {
+  position: EnrichedPosition;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggle?: () => void;
+}) {
+  const href = safePoolUrl(position.pool);
+  return (
+    <li className="flex items-center gap-3 px-5 py-3 text-sm">
+      {selectable && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={!!selected}
+          aria-label={position.poolName}
+          onClick={onToggle}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+            selected ? "border-brand bg-brand text-white" : "border-line text-muted"
+          }`}
+        >
+          <span aria-hidden="true">{selected ? "✓" : "+"}</span>
+        </button>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate font-medium text-ink">{position.poolName}</span>
+          {position.permanentlyLocked && (
+            <span className="shrink-0 rounded bg-caution-soft px-1.5 py-0.5 text-[10px] font-medium text-caution">
+              permanently locked
+            </span>
+          )}
+          {!position.permanentlyLocked && position.withdrawablePct < 100 && (
+            <span className="shrink-0 rounded bg-caution-soft px-1.5 py-0.5 text-[10px] font-medium text-caution">
+              {position.withdrawablePct.toFixed(0)}% withdrawable
+            </span>
+          )}
+        </div>
+        <div className="truncate text-xs text-muted">
+          {href ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${position.poolName} on Meteora`}
+              className="underline decoration-dotted underline-offset-2 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              View on Meteora
+            </a>
+          ) : (
+            position.pool
+          )}
+          {position.unclaimedFeesUsd > 0 &&
+            ` · ${usd(position.unclaimedFeesUsd)} fees unclaimed`}
+        </div>
+      </div>
+      <div className="shrink-0 text-right">
+        <div className="text-xs font-medium text-ink">{usd(position.valueUsd)}</div>
+        <div
+          className={`text-xs ${position.pnlUsd < 0 ? "text-negative" : "text-positive"}`}
+        >
+          {position.pnlPct >= 0 ? "+" : ""}
+          {position.pnlPct.toFixed(1)}%
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Tile({ label, value, tone }: { label: string; value: string; tone?: "neg" | "pos" }) {
+  return (
+    <div className="rounded-card border border-line bg-surface p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
+      <p
+        className={`mt-2 text-2xl font-semibold ${
+          tone === "neg" ? "text-negative" : tone === "pos" ? "text-positive" : "text-ink"
+        }`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+export function PositionsView({ store }: { store?: BasketStore }) {
+  const { connected, publicKey } = useWallet();
+  const owner = connected && publicKey ? publicKey.toBase58() : null;
+
+  const resolvedStore = useMemo(
+    () =>
+      store ??
+      createLocalBasketStore(
+        typeof window === "undefined" ? ({} as Storage) : window.localStorage,
+      ),
+    [store],
+  );
+
+  const [positions, setPositions] = useState<EnrichedPosition[]>([]);
+  const [summary, setSummary] = useState<WalletSummary | null>(null);
+  const [baskets, setBaskets] = useState<StoredBasket[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [name, setName] = useState("");
+
+  const load = useCallback(async () => {
+    if (!owner) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [res, stored] = await Promise.all([
+        fetch(`/api/positions?wallet=${owner}`),
+        resolvedStore.list(owner),
+      ]);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setPositions(
+        (body.positions as ApiRow[]).map((row) => ({
+          ...row,
+          unlockedLiquidity: row.held ? 1n : 0n,
+        })),
+      );
+      setSummary(body.summary as WalletSummary);
+      setBaskets(stored);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [owner, resolvedStore]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const result = useMemo(() => reconcile(positions, baskets), [positions, baskets]);
+
+  const byAddress = useMemo(
+    () => new Map(positions.map((p) => [p.address, p])),
+    [positions],
+  );
+  const chosen = useMemo(
+    () => [...selected].map((a) => byAddress.get(a)).filter((p): p is EnrichedPosition => !!p),
+    [selected, byAddress],
+  );
+  const quote = useMemo(() => inferQuote(chosen), [chosen]);
+  const canCreate = chosen.length > 0 && quote !== null;
+
+  async function create() {
+    if (!owner) return;
+    const basket = basketFromPositions(chosen, name.trim() || `Basket of ${chosen.length}`);
+    if (!basket) return;
+    await resolvedStore.save(owner, basket);
+    setSelected(new Set());
+    setName("");
+    setBaskets(await resolvedStore.list(owner));
+  }
+
+  if (!owner) {
+    return (
+      <div className="rounded-card border border-line bg-surface p-8 text-center">
+        <p className="text-sm text-muted">
+          Connect a wallet to see your positions.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {loading && (
+        <p role="status" aria-live="polite" className="text-sm text-muted">
+          Loading your positions…
+        </p>
+      )}
+
+      {error && (
+        <p
+          role="alert"
+          className="rounded-md border border-negative/30 bg-negative/5 px-3 py-2 text-sm text-negative"
+        >
+          {error}
+        </p>
+      )}
+
+      {summary && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Tile label="Positions" value={String(summary.positions)} />
+          <Tile label="Value" value={usd(summary.valueUsd)} />
+          <Tile label="Unclaimed fees" value={usd(summary.unclaimedFeesUsd)} />
+          <Tile
+            label="Unrealised PnL"
+            value={`${summary.pnlPct >= 0 ? "+" : ""}${summary.pnlPct.toFixed(1)}%`}
+            tone={summary.pnlPct < 0 ? "neg" : "pos"}
+          />
+        </div>
+      )}
+
+      {result.baskets.map((basket) => (
+        <section
+          key={basket.id}
+          aria-label={basket.name}
+          className="rounded-card border border-line bg-surface"
+        >
+          <div className="flex items-baseline justify-between border-b border-line px-5 py-3">
+            <h2 className="text-sm font-semibold text-ink">{basket.name}</h2>
+            <span className="text-xs text-muted">
+              {basket.positions.length} of {basket.legs.length} legs open
+            </span>
+          </div>
+          <ul className="divide-y divide-line">
+            {basket.positions.map((p) => (
+              <PositionRow key={p.address} position={p as EnrichedPosition} />
+            ))}
+            {basket.missingLegs.map((leg) => (
+              <li
+                key={leg.poolAddress}
+                className="flex items-center justify-between px-5 py-3 text-sm"
+              >
+                <span className="text-muted">{leg.symbol}</span>
+                <span className="text-xs text-caution">
+                  not opened, or closed on Meteora
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {result.uncatalogued.length > 0 && (
+        <section
+          aria-label="Positions not in a basket"
+          className="rounded-card border border-line bg-surface"
+        >
+          <div className="border-b border-line px-5 py-3">
+            <h2 className="text-sm font-semibold text-ink">Not in a basket</h2>
+            <p className="mt-1 text-xs text-muted">
+              Positions you opened before or outside this tool. Pick some to
+              group them.
+            </p>
+          </div>
+          <ul className="divide-y divide-line">
+            {result.uncatalogued.map((p) => (
+              <PositionRow
+                key={p.address}
+                position={p as EnrichedPosition}
+                selectable
+                selected={selected.has(p.address)}
+                onToggle={() =>
+                  setSelected((current) => {
+                    const next = new Set(current);
+                    if (next.has(p.address)) next.delete(p.address);
+                    else next.add(p.address);
+                    return next;
+                  })
+                }
+              />
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-4">
+            <label htmlFor="basket-name" className="sr-only">
+              Name for the new basket
+            </label>
+            <input
+              id="basket-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Name this basket"
+              className="min-h-11 w-full flex-none rounded-md border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto sm:flex-1"
+            />
+            <button
+              type="button"
+              disabled={!canCreate}
+              onClick={() => void create()}
+              className="min-h-11 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
+            >
+              Create a basket from {chosen.length || "selected"}
+            </button>
+            {chosen.length > 1 && quote === null && (
+              <p className="text-xs text-caution">
+                Those positions share no common asset, so they cannot form one
+                basket.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {!loading && !error && result.totals.positions === 0 && (
+        <div className="rounded-card border border-line bg-surface p-8 text-center text-sm text-muted">
+          This wallet holds no open DAMM v2 positions.
+        </div>
+      )}
+    </div>
+  );
+}

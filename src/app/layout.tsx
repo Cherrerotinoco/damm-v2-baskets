@@ -77,10 +77,17 @@ export default function RootLayout({
               <li>
                 <Link
                   href="/"
-                  aria-current="page"
-                  className="block rounded-md bg-brand-soft px-3 py-2 font-medium text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="block rounded-md px-3 py-2 font-medium text-muted hover:bg-brand-soft hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                 >
                   Build a basket
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/positions"
+                  className="block rounded-md px-3 py-2 font-medium text-muted hover:bg-brand-soft hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  Your positions
                 </Link>
               </li>
             </ul>

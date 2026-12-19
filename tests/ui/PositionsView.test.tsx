@@ -1,0 +1,231 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expectNoAxeViolations } from "./axe";
+import type { BasketStore } from "@/lib/storage/basketStore";
+import type { StoredBasket } from "@/lib/positions";
+
+const PUBKEY = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+const useWallet = vi.fn();
+
+vi.mock("@jup-ag/wallet-adapter", () => ({
+  useWallet: () => useWallet(),
+  useUnifiedWalletContext: () => ({ setShowModal: vi.fn() }),
+}));
+
+import { PositionsView } from "@/components/PositionsView";
+
+const SOL = { address: "So11111111111111111111111111111111111111112", symbol: "SOL", decimals: 9 };
+const URMOM = { address: "43VfLarnC5dTSt6ubyeZCmS8YGKYLP4RxyBzd26y4zn2", symbol: "URMOM", decimals: 6 };
+const EAR = { address: "EARxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", symbol: "EAR", decimals: 6 };
+
+function apiPosition(over: Record<string, unknown> = {}) {
+  return {
+    address: "pos-1",
+    pool: "pool-urmom",
+    nftMint: "",
+    poolName: "URMOM-SOL",
+    tokenX: URMOM,
+    tokenY: SOL,
+    valueUsd: 8.08,
+    unclaimedFeesUsd: 0,
+    depositedUsd: 10,
+    claimedFeesUsd: 0,
+    pnlUsd: -1.92,
+    pnlPct: -19.2,
+    createdAt: 1_759_314_963,
+    withdrawablePct: 100,
+    permanentlyLocked: false,
+    held: true,
+    ...over,
+  };
+}
+
+function mockPositions(positions: Record<string, unknown>[]) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          wallet: PUBKEY,
+          summary: {
+            positions: positions.length,
+            valueUsd: 14.13,
+            unclaimedFeesUsd: 0.00005,
+            depositedUsd: 81.32,
+            pnlUsd: -61.16,
+            pnlPct: -75.21,
+          },
+          positions,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ),
+  );
+}
+
+function fakeStore(initial: StoredBasket[] = []): BasketStore & { saved: StoredBasket[] } {
+  const saved = [...initial];
+  return {
+    saved,
+    async list() {
+      return saved;
+    },
+    async get(_owner, id) {
+      return saved.find((b) => b.id === id) ?? null;
+    },
+    async save(_owner, basket) {
+      saved.push(basket);
+    },
+    async remove(_owner, id) {
+      const i = saved.findIndex((b) => b.id === id);
+      if (i !== -1) saved.splice(i, 1);
+    },
+  };
+}
+
+beforeEach(() => {
+  useWallet.mockReset();
+  useWallet.mockReturnValue({
+    connected: true,
+    publicKey: { toBase58: () => PUBKEY },
+  });
+});
+
+describe("PositionsView without a wallet", () => {
+  it("asks for a wallet instead of showing an empty list", async () => {
+    useWallet.mockReturnValue({ connected: false, publicKey: null });
+    render(<PositionsView store={fakeStore()} />);
+    expect(
+      await screen.findByText(/connect a wallet to see your positions/i),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("PositionsView", () => {
+  it("summarises the wallet", async () => {
+    mockPositions([apiPosition()]);
+    render(<PositionsView store={fakeStore()} />);
+    expect(await screen.findByText("$14")).toBeInTheDocument();
+    expect(screen.getByText(/-75\.2%/)).toBeInTheDocument();
+  });
+
+  it("lists a position no basket claims as uncatalogued", async () => {
+    mockPositions([apiPosition()]);
+    render(<PositionsView store={fakeStore()} />);
+    const section = await screen.findByRole("region", { name: /not in a basket/i });
+    expect(within(section).getByText("URMOM-SOL")).toBeInTheDocument();
+  });
+
+  it("files a position under the basket that claims its pool", async () => {
+    mockPositions([apiPosition()]);
+    const store = fakeStore([
+      {
+        id: "b1",
+        name: "My BTC basket",
+        quoteMint: SOL.address,
+        quoteSymbol: "SOL",
+        createdAt: 1,
+        legs: [
+          { tokenAddress: URMOM.address, symbol: "URMOM", poolAddress: "pool-urmom", weightBps: 10_000 },
+        ],
+      },
+    ]);
+    render(<PositionsView store={store} />);
+    const section = await screen.findByRole("region", { name: /My BTC basket/i });
+    expect(within(section).getByText("URMOM-SOL")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /not in a basket/i })).toBeNull();
+  });
+
+  it("says when a basket leg has no position behind it", async () => {
+    mockPositions([apiPosition()]);
+    const store = fakeStore([
+      {
+        id: "b1",
+        name: "Half built",
+        quoteMint: SOL.address,
+        quoteSymbol: "SOL",
+        createdAt: 1,
+        legs: [
+          { tokenAddress: URMOM.address, symbol: "URMOM", poolAddress: "pool-urmom", weightBps: 5_000 },
+          { tokenAddress: EAR.address, symbol: "EAR", poolAddress: "pool-ear", weightBps: 5_000 },
+        ],
+      },
+    ]);
+    render(<PositionsView store={store} />);
+    const section = await screen.findByRole("region", { name: /Half built/i });
+    expect(within(section).getByText(/EAR/)).toBeInTheDocument();
+    expect(within(section).getByText(/not opened/i)).toBeInTheDocument();
+  });
+
+  it("marks a position that cannot be withdrawn", async () => {
+    mockPositions([
+      apiPosition({ permanentlyLocked: true, withdrawablePct: 0 }),
+    ]);
+    render(<PositionsView store={fakeStore()} />);
+    expect(await screen.findByText(/permanently locked/i)).toBeInTheDocument();
+  });
+
+  it("builds a basket from the positions you pick", async () => {
+    const user = userEvent.setup();
+    mockPositions([
+      apiPosition(),
+      apiPosition({ address: "pos-2", pool: "pool-ear", poolName: "EAR-SOL", tokenX: EAR }),
+    ]);
+    const store = fakeStore();
+    render(<PositionsView store={store} />);
+
+    await screen.findByRole("region", { name: /not in a basket/i });
+    await user.click(screen.getByRole("checkbox", { name: /URMOM-SOL/ }));
+    await user.click(screen.getByRole("checkbox", { name: /EAR-SOL/ }));
+    await user.click(screen.getByRole("button", { name: /create a basket/i }));
+
+    await waitFor(() => expect(store.saved).toHaveLength(1));
+    expect(store.saved[0]!.legs.map((l) => l.symbol)).toEqual(["URMOM", "EAR"]);
+    expect(store.saved[0]!.quoteSymbol).toBe("SOL");
+  });
+
+  it("will not build a basket from positions that share no asset", async () => {
+    const user = userEvent.setup();
+    mockPositions([
+      apiPosition(),
+      apiPosition({
+        address: "pos-2",
+        pool: "pool-x",
+        poolName: "EAR-WBTC",
+        tokenX: EAR,
+        tokenY: { address: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh", symbol: "WBTC", decimals: 8 },
+      }),
+    ]);
+    const store = fakeStore();
+    render(<PositionsView store={store} />);
+
+    await screen.findByRole("region", { name: /not in a basket/i });
+    await user.click(screen.getByRole("checkbox", { name: /URMOM-SOL/ }));
+    await user.click(screen.getByRole("checkbox", { name: /EAR-WBTC/ }));
+
+    expect(screen.getByRole("button", { name: /create a basket/i })).toBeDisabled();
+    expect(screen.getByText(/share no common asset/i)).toBeInTheDocument();
+    expect(store.saved).toHaveLength(0);
+  });
+
+  it("surfaces a failed load instead of showing nothing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "indexer down" }), { status: 502 }),
+      ),
+    );
+    render(<PositionsView store={fakeStore()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/indexer down/i);
+  });
+
+  it("has no axe violations", async () => {
+    mockPositions([apiPosition()]);
+    const { container } = render(<PositionsView store={fakeStore()} />);
+    await screen.findByRole("region", { name: /not in a basket/i });
+    await expectNoAxeViolations(container, {
+      skip: { "color-contrast": "needs layout, checked in the browser audit" },
+    });
+  });
+});
