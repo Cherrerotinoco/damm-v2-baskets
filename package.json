@@ -1,0 +1,44 @@
+{
+  "name": "damm-v2-baskets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Non-custodial multi-pool LP basket manager on Meteora DAMM v2",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "stage1": "vitest run tests/delegation.test.ts",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "^0.31.0",
+    "@meteora-ag/cp-amm-sdk": "1.5.1",
+    "@solana/spl-token": "^0.4.8",
+    "@solana/web3.js": "^1.95.3",
+    "bn.js": "^5.2.2",
+    "dotenv": "^16.4.5",
+    "next": "^15.5.31",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@solana/kit": "^8.7.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/bn.js": "^5.1.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "litesvm": "1.6.1",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.2",
+    "vitest": "^4.1.11"
+  }
+}
