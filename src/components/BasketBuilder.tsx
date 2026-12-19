@@ -173,7 +173,9 @@ export function BasketBuilder() {
         {!loading && !error && (
           <p className="text-xs text-white/40">
             {candidates.length} tokens have a DAMM v2 pool against {quote.symbol}
-            {hideRisky && ` · showing ${visible.length} above $10k`}
+            {` · showing ${visible.length}`}
+            {hideRisky && " above $10k"}
+            {search.trim() && ` matching "${search.trim()}"`}
           </p>
         )}
 

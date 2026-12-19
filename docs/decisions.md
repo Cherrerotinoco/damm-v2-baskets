@@ -45,3 +45,10 @@ warn, not good enough to size a trade.
   ATAs. Proved in `tests/delegation.test.ts`.
 - Cross-pool rebalancing needs a swap and therefore cannot be fully automated
   under mask 85 alone.
+
+### Token universe is truncated for deep quote assets
+`poolsAgainstQuote()` requests the top 500 pools by TVL per side. For WBTC
+(318 pools) that is the whole universe. For USDC it is not: the API reports
+far more, so the list shown is the top ~1000 by TVL, not everything. Needs
+pagination, or server-side search passed through to the API's `query`
+parameter, before USDC baskets can claim completeness.
