@@ -62,9 +62,9 @@ USD still appears, derived from the quote asset's unit price as reported by
 Meteora's indexer, because pool share has to be compared against a TVL figure
 that is itself in USD.
 
-Open: `useTokenBalance` reads from `NEXT_PUBLIC_RPC_URL`, defaulting to the
-public mainnet endpoint. That default is rate limited and will fail under any
-real traffic. It needs a provider before this ships.
+Balances are read server side through `/api/balance`, so the provider URL
+(`RPC_URL`) never reaches the browser. It still needs a real provider: the
+public mainnet endpoint is rate limited and will fail under traffic.
 
 ### Baskets are stored in the browser, behind an async interface
 `BasketStore` (src/lib/storage/basketStore.ts) is the seam. The only
@@ -88,3 +88,22 @@ once, not reshaping callers.
 
 Not yet done: nothing reads or writes this store. The positions view that will
 use it still needs an RPC.
+
+
+### Positions come from Meteora's indexer, not from an RPC
+`GET /wallets/{wallet}/open_positions` on `damm-v2.datapi.meteora.ag` returns a
+wallet's open DAMM v2 positions with pool, both tokens, deposits, claimed fees
+and unrealised PnL. No key, no RPC, no `getProgramAccounts`.
+
+This was missed at first: the documentation's overview page lists only Pools
+and Stats, and the Wallets section appears only in the OpenAPI document at
+`/api-docs/openapi.json`. Verified live against a wallet holding two positions.
+
+What still needs an RPC is the other question: how much of an asset sits
+unspent in the wallet, ready to contribute. Meteora knows which pools a wallet
+is in; it does not know its token balances.
+
+One judgement call in the mapping: the indexer reports value, not liquidity,
+so `toWalletPositions` decides what counts as held. A position counts as held
+if it holds value **or** has fees still owed, so an emptied position with
+unclaimed fees is not filed as a closeable leftover and the fees written off.
