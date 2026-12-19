@@ -19,7 +19,7 @@
     "test:ui": "vitest run --project ui",
     "test:chain": "vitest run --project chain",
     "test:unit": "vitest run --project unit",
-    "test:browser": "next build && vitest run --project browser",
+    "test:browser": "NEXT_PUBLIC_SITE_URL=https://baskets.test next build && vitest run --project browser",
     "test:all": "pnpm test && pnpm test:browser",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",

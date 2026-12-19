@@ -107,3 +107,26 @@ One judgement call in the mapping: the indexer reports value, not liquidity,
 so `toWalletPositions` decides what counts as held. A position counts as held
 if it holds value **or** has fees still owed, so an emptied position with
 unclaimed fees is not filed as a closeable leftover and the fees written off.
+
+### Social card and icon are static PNGs, not generated at runtime
+Next's `next/og` renders images on demand with satori and resvg, both WASM.
+That is a poor fit for a Workers deployment: extra cold-start weight and
+another runtime dependency for an image that never changes.
+
+`src/app/opengraph-image.png` and `src/app/icon.png` are committed instead,
+rendered once from HTML with Playwright (`scripts/` was not kept; the source
+markup lives in this file's history). Regenerating means re-rendering at
+1200x630 and 512x512.
+
+They carry no live figures on purpose. An earlier draft put the current token
+count on the card; a number baked into a PNG is wrong a month later.
+
+### SEO is checked as served, not as configured
+`tests/browser/seo.test.ts` fetches `/robots.txt`, `/sitemap.xml`, `/icon.png`
+and the `og:image` the document actually points at. Asserting the `metadata`
+object is not the same thing: `twitter:card: summary_large_image` with no
+image behind it passes any object check and still renders an imageless card.
+
+The suite builds with `NEXT_PUBLIC_SITE_URL` set, because `NEXT_PUBLIC_` values
+are inlined at build time and the canonical/sitemap checks are meaningless
+against the localhost fallback.

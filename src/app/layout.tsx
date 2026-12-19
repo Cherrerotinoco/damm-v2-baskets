@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WalletProvider } from "@/components/wallet/WalletProvider";
 import { ConnectWallet } from "@/components/wallet/ConnectWallet";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const SITE_URL = siteUrl();
 
 const DESCRIPTION =
   "Build multi-pool liquidity baskets on Meteora DAMM v2. Pick the asset you " +
