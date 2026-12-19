@@ -11,7 +11,7 @@ function leg(over: Partial<BasketChartLeg> = {}): BasketChartLeg {
   return {
     poolName: "ETCHY-WBTC",
     symbol: "ETCHY",
-    quoteSymbol: "WBTC",
+    quoteSymbol: "USD",
     candles: [
       { t: T, close: 1, volume: 0 },
       { t: T + DAY, close: 1.5, volume: 0 },
@@ -58,7 +58,7 @@ describe("BasketChart", () => {
 
   it("shows price by default, in the pair's quote asset", () => {
     setup();
-    expect(screen.getByText(/1\.5 WBTC/)).toBeInTheDocument();
+    expect(screen.getByText(/1\.5 USD/)).toBeInTheDocument();
   });
 
   it("switches to market cap on request", async () => {
@@ -78,18 +78,14 @@ describe("BasketChart", () => {
     expect(screen.getByText(/assumes the supply did not move/i)).toBeInTheDocument();
   });
 
-  it("warns that a non-dollar quote makes the conversion approximate", async () => {
+  it("no longer needs a quote-asset caveat", async () => {
+    // The candles arrive in dollars from GeckoTerminal, so the old warning
+    // about WBTC moving no longer applies. Supply is the one assumption left.
     const user = userEvent.setup();
     setup();
     await user.click(screen.getByRole("radio", { name: /market cap/i }));
-    expect(screen.getByText(/held its dollar value/i)).toBeInTheDocument();
-  });
-
-  it("does not warn about the quote when it is already dollars", async () => {
-    const user = userEvent.setup();
-    setup([leg({ quoteSymbol: "USDC", poolName: "ETCHY-USDC" })]);
-    await user.click(screen.getByRole("radio", { name: /market cap/i }));
     expect(screen.queryByText(/held its dollar value/i)).toBeNull();
+    expect(screen.getByText(/assumes the supply did not move/i)).toBeInTheDocument();
   });
 
   it("says when a market reports no cap at all", async () => {

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Candle } from "@/components/PoolPriceChart";
 import { indexSeries, sharedDomain } from "@/lib/indexSeries";
-import { marketCapSeries, quoteIsDollar } from "@/lib/marketCap";
+import { marketCapSeries } from "@/lib/marketCap";
 
 export type BasketChartLeg = {
   poolName: string;
@@ -73,14 +73,6 @@ export function BasketChart({ legs }: { legs: BasketChartLeg[] }) {
 
   const capUnavailable =
     mode === "marketCap" && plotted.some((p) => p.cap.points.length === 0);
-  const nonDollarQuotes = [
-    ...new Set(
-      plotted
-        .filter((p) => !quoteIsDollar(p.leg.quoteSymbol))
-        .map((p) => p.leg.quoteSymbol),
-    ),
-  ];
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -195,14 +187,6 @@ export function BasketChart({ legs }: { legs: BasketChartLeg[] }) {
             change, so it assumes the supply did not move. The curve has the
             same shape as the price one; only the units differ.
           </p>
-          {nonDollarQuotes.length > 0 && (
-            <p>
-              These pairs are priced in {nonDollarQuotes.join(", ")}, not
-              dollars, so the earlier figures also assume{" "}
-              {nonDollarQuotes.join(" and ")} held {nonDollarQuotes.length > 1 ? "their" : "its"}{" "}
-              dollar value over the window.
-            </p>
-          )}
           {capUnavailable && (
             <p>Some markets report no market cap, so those panels show none.</p>
           )}

@@ -142,7 +142,7 @@ function PositionChart({ position }: { position: EnrichedPosition }) {
         <div className="mt-2">
           <PoolPriceChart
             poolName={position.poolName}
-            quoteSymbol={position.tokenY.symbol}
+            quoteSymbol="USD"
             candles={data.candles}
             openedAt={position.createdAt}
             reachesOpening={data.reachesOpening}
@@ -177,16 +177,15 @@ function BasketCharts({ basket }: { basket: ReconciledBasket }) {
           if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
           const paired =
             p.tokenX.address === basket.quoteMint ? p.tokenY : p.tokenX;
-          const quote =
-            p.tokenX.address === basket.quoteMint ? p.tokenX : p.tokenY;
           return {
             poolName: p.poolName,
             symbol: paired.symbol,
-            quoteSymbol: quote.symbol,
+            // Candles are dollar-denominated now, whatever the pool quotes in.
+            quoteSymbol: "USD",
             candles: body.candles as Candle[],
             openedAt: p.createdAt,
             reachesOpening: body.reachesOpening as boolean,
-            marketCap: (body.marketCaps?.[paired.address] ?? null) as number | null,
+            marketCap: (body.marketCapUsd ?? null) as number | null,
           };
         }),
       );

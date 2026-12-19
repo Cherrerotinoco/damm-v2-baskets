@@ -1,25 +1,20 @@
 import { NextResponse } from "next/server";
 import { isBase58Address } from "@/lib/solanaAddress";
-import { chartWindow } from "@/lib/chartWindow";
-
-const BASE = "https://damm-v2.datapi.meteora.ag";
-
-type Candle = {
-  timestamp: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-};
+import { fetchPool, fetchUsdCandles, pickTimeframe } from "@/lib/geckoterminal";
 
 /**
  * GET /api/ohlcv?pool=<address>&openedAt=<unix seconds>
  *
- * Price history for one pool, over a window chosen to fit the endpoint's
- * 100-candle limit. See lib/chartWindow: asking for more returns nothing at
- * all, so the interval is picked from the span rather than the other way
- * round.
+ * Dollar-denominated price history for one pool, plus the market cap the
+ * terminal currently reports.
+ *
+ * GeckoTerminal rather than Meteora's own OHLCV, for two measured reasons:
+ * Meteora prices candles in the pool's quote asset, so a WBTC-quoted token's
+ * history is tangled up with BTC's; and Meteora caps at 100 candles, past
+ * which it returns an empty array rather than a truncated series.
+ *
+ * GeckoTerminal's limit is roughly 30 requests a minute, so responses are
+ * cached and the browser never calls it directly.
  */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -31,46 +26,30 @@ export async function GET(request: Request) {
     );
   }
 
-  const openedAt = Number(params.get("openedAt") ?? 0);
+  const openedAtRaw = Number(params.get("openedAt") ?? 0);
+  const openedAt = Number.isFinite(openedAtRaw) ? openedAtRaw : 0;
   const now = Math.floor(Date.now() / 1000);
-  const window = chartWindow(Number.isFinite(openedAt) ? openedAt : 0, now);
-
-  const url = new URL(`${BASE}/pools/${pool}/ohlcv`);
-  url.searchParams.set("timeframe", window.timeframe);
-  url.searchParams.set("start_time", String(window.startTime));
-  url.searchParams.set("end_time", String(window.endTime));
+  const choice = pickTimeframe(openedAt, now);
 
   try {
-    // The positions endpoint does not carry market caps, so the pool is
-    // fetched alongside the candles to get them. Cached, and in parallel.
-    const [res, poolRes] = await Promise.all([
-      fetch(url, { next: { revalidate: 120 } }),
-      fetch(`${BASE}/pools/${pool}`, { next: { revalidate: 300 } }),
+    const [candles, poolInfo] = await Promise.all([
+      fetchUsdCandles(pool, choice),
+      fetchPool(pool),
     ]);
-    if (!res.ok) {
-      throw new Error(`Meteora OHLCV ${res.status}`);
-    }
-    const body = (await res.json()) as { data?: Candle[] };
-    const poolBody = poolRes.ok
-      ? ((await poolRes.json()) as {
-          token_x?: { address?: string; market_cap?: number };
-          token_y?: { address?: string; market_cap?: number };
-        })
-      : {};
 
+    const earliest = candles[0]?.t ?? now;
     return NextResponse.json({
       pool,
-      timeframe: window.timeframe,
-      reachesOpening: window.reachesOpening,
-      marketCaps: {
-        [poolBody.token_x?.address ?? "x"]: poolBody.token_x?.market_cap ?? null,
-        [poolBody.token_y?.address ?? "y"]: poolBody.token_y?.market_cap ?? null,
-      },
-      candles: (body.data ?? []).map((c) => ({
-        t: c.timestamp,
-        close: c.close,
-        volume: c.volume,
-      })),
+      currency: "usd",
+      timeframe: choice.timeframe,
+      // Whether the series actually starts before the position did. The
+      // request may cover the span and the pool still be younger than it.
+      reachesOpening: openedAt > 0 && openedAt < now && earliest <= openedAt,
+      coversSpan: choice.coversSpan,
+      marketCapUsd: poolInfo?.marketCapUsd ?? poolInfo?.fdvUsd ?? null,
+      marketCapIsFdv:
+        poolInfo?.marketCapUsd == null && poolInfo?.fdvUsd != null,
+      candles,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

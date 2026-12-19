@@ -220,13 +220,43 @@ movement is. The 100 baseline is always inside the domain — without it two
 charts that both rose look like two that both fell.
 
 ### Market cap is the price curve in different units, and says so
-There is no historical supply anywhere in the API, so market cap is today's
+There is no historical supply in any free source, so market cap is today's
 reported figure scaled by the price ratio. Holding supply constant makes it
 price times a constant: **the shape is identical**. It is worth offering
 because "$1.5M" reads where "0.0000342 WBTC" does not, but the panel states
 that it reveals nothing the price chart does not.
 
-A second assumption applies whenever the quote asset is not a dollar
-stablecoin: the candles price the token in WBTC or SOL, so converting to
-dollars assumes that asset held its dollar value over the window. It did not.
-The UI names the quote assets concerned rather than burying it.
+That used to carry a second assumption — that the quote asset held its dollar
+value — because Meteora's candles are priced in the pool's quote asset.
+Charts now use GeckoTerminal's dollar-denominated candles, so only the supply
+assumption remains.
+
+
+### Chart data comes from GeckoTerminal, not Meteora
+Measured against both live APIs:
+
+| | Meteora | GeckoTerminal |
+| --- | --- | --- |
+| Currency | the pool's quote asset | **US dollars** |
+| Depth | 100 candles, empty array past it | up to 1000, whatever exists below |
+| Key | none | none |
+| Rate limit | 10/second | ~30/minute, then 429 |
+
+Dollars matter more than they sound: a WBTC-quoted token charted in WBTC has
+BTC's movement baked into it, so a token that held its dollar value looks
+like it fell when BTC rose.
+
+The tighter rate limit is why every call is cached server-side and the
+browser never touches GeckoTerminal directly. Charts stay behind an explicit
+toggle for the same reason.
+
+Two mapping details the tests pin down, because both fail silently: rows are
+positional (`[t, o, h, l, c, v]`, so a mis-indexed close plots the low) and
+arrive newest-first (a chart drawn in that order runs backwards).
+
+`market_cap_usd` is null for tokens with no circulating figure; `fdv_usd` is
+the fallback and the response flags which one it gave, since the two differ
+for anything vesting.
+
+Meteora's OHLCV client and its 100-candle window logic are still in the tree
+(`lib/chartWindow.ts`) and still tested; nothing calls them now.
