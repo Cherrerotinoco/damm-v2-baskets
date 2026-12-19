@@ -32,6 +32,18 @@ export default defineConfig({
         },
       },
       {
+        // Geometry, overflow and touch targets: needs a real browser.
+        extends: true,
+        test: {
+          name: "browser",
+          include: ["tests/browser/**/*.test.ts"],
+          environment: "node",
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
+          globalSetup: ["tests/browser/globalSetup.ts"],
+        },
+      },
+      {
         // Rendered output: markup, accessibility, behaviour.
         extends: true,
         test: {

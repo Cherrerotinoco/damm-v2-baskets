@@ -121,7 +121,7 @@ export function BasketBuilder() {
   });
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.3fr_1fr]">
+    <div className="grid gap-8 md:grid-cols-[1.3fr_1fr]">
       <section className="space-y-4">
         <div className="space-y-2">
           <div
@@ -160,7 +160,7 @@ export function BasketBuilder() {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="token-search" className="sr-only">
             Search tokens with a {quote.symbol} pool
           </label>
@@ -170,14 +170,14 @@ export function BasketBuilder() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={`Search tokens with a ${quote.symbol} pool…`}
-            className="min-h-11 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none placeholder:text-white/45 focus:border-sky-400/50"
+            className="min-h-11 w-full min-w-[12rem] flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-base outline-none placeholder:text-white/45 focus:border-sky-400/50"
           />
-          <label className="flex shrink-0 items-center gap-2 text-xs text-white/60">
+          <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 py-2 text-xs text-white/60">
             <input
               type="checkbox"
               checked={hideRisky}
               onChange={(e) => setHideRisky(e.target.checked)}
-              className="h-4 w-4"
+              className="h-6 w-6 accent-sky-400"
             />
             Hide pools under $10k
           </label>
@@ -227,10 +227,10 @@ export function BasketBuilder() {
                   <span aria-hidden="true">{selected ? "✓" : ""}</span>
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-medium">{c.token.symbol}</span>
+                  <div className="flex min-w-0 items-baseline gap-2">
+                    <span className="truncate font-medium">{c.token.symbol}</span>
                     {!c.token.is_verified && (
-                      <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-200">
+                      <span className="shrink-0 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-200">
                         unverified
                       </span>
                     )}
@@ -280,7 +280,7 @@ export function BasketBuilder() {
                 min={0}
                 value={deposit}
                 onChange={(e) => setDeposit(Number(e.target.value) || 0)}
-                className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-sky-400/50"
+                className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-base outline-none focus:border-sky-400/50"
               />
 
               <ul className="mt-4 space-y-3">
@@ -303,7 +303,7 @@ export function BasketBuilder() {
                         onChange={(e) =>
                           setWeight(leg.tokenAddress, Number(e.target.value))
                         }
-                        className="flex-1"
+                        className="h-11 flex-1"
                       />
                       <span className="w-12 shrink-0 text-right text-xs tabular-nums text-white/60">
                         {pct(leg.weightBps)}

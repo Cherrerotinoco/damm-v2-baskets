@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --project unit --project ui --project chain",
     "test:watch": "vitest",
     "stage1": "vitest run tests/delegation.test.ts",
     "dev": "next dev",
@@ -17,7 +17,9 @@
     "start": "next start",
     "test:ui": "vitest run --project ui",
     "test:chain": "vitest run --project chain",
-    "test:unit": "vitest run --project unit"
+    "test:unit": "vitest run --project unit",
+    "test:browser": "next build && vitest run --project browser",
+    "test:all": "pnpm test && pnpm test:browser"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.0",
@@ -44,6 +46,7 @@
     "axe-core": "^4.14.1",
     "jsdom": "^31.3.0",
     "litesvm": "1.6.1",
+    "playwright": "1.63.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.20.3",
