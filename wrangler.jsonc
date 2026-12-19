@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "damm-v2-baskets",
+  // Built by @opennextjs/cloudflare, not by hand. Running `wrangler deploy`
+  // without `opennextjs-cloudflare build` first will not find this file's
+  // entry point, because .open-next/ is a build artefact.
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  // Next.js server code needs Node built-ins on the Workers runtime.
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    // Canonical and og:url are built from this. Left unset it falls back to
+    // localhost, which would advertise a localhost canonical to crawlers.
+    // Change it to the real hostname once the Worker has one.
+    "NEXT_PUBLIC_SITE_URL": "https://damm-v2-baskets.workers.dev"
+  }
+}

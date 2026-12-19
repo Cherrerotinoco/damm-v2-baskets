@@ -6,3 +6,6 @@ keys/*.json
 *.log
 .next/
 next-env.d.ts
+
+.open-next/
+.wrangler/
