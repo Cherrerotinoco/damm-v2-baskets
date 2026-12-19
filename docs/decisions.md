@@ -52,3 +52,16 @@ warn, not good enough to size a trade.
 far more, so the list shown is the top ~1000 by TVL, not everything. Needs
 pagination, or server-side search passed through to the API's `query`
 parameter, before USDC baskets can claim completeness.
+
+### Deposit is denominated in the quote asset, not USD
+The field used to ask for a USD figure, which was a fiction: nothing checked
+it against a balance and no USD ever changes hands. It now asks for an amount
+of the quote asset, shows the connected wallet's balance, and offers 25/50/Max.
+
+USD still appears, derived from the quote asset's unit price as reported by
+Meteora's indexer, because pool share has to be compared against a TVL figure
+that is itself in USD.
+
+Open: `useTokenBalance` reads from `NEXT_PUBLIC_RPC_URL`, defaulting to the
+public mainnet endpoint. That default is rate limited and will fail under any
+real traffic. It needs a provider before this ships.

@@ -21,7 +21,21 @@ export async function GET(request: Request) {
       feeTvlRatio24h: c.feeTvlRatio24h,
       flags: c.flags,
     }));
-    return NextResponse.json({ quote, count: candidates.length, candidates });
+    // The indexer already prices both sides of every pool, so the quote
+    // asset's price comes free with the pools we just fetched. Taking it from
+    // the deepest pool avoids reading a price off a near-empty one.
+    const deepest = [...pools].sort((a, b) => (b.tvl ?? 0) - (a.tvl ?? 0))[0];
+    const quotePrice =
+      deepest?.token_x.address === quote
+        ? deepest.token_x.price
+        : (deepest?.token_y.price ?? null);
+
+    return NextResponse.json({
+      quote,
+      quotePrice: quotePrice ?? null,
+      count: candidates.length,
+      candidates,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return NextResponse.json({ error: message }, { status: 502 });

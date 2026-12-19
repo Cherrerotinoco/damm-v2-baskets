@@ -42,7 +42,13 @@ export function mockPoolsFetch() {
     const url = String(input);
     if (url.includes("/api/pools")) {
       return new Response(
-        JSON.stringify({ quote: "q", count: CANDIDATES.length, candidates: CANDIDATES }),
+        JSON.stringify({
+          quote: "q",
+          // WBTC-ish, so a typed amount converts to a realistic dollar figure.
+          quotePrice: 100_000,
+          count: CANDIDATES.length,
+          candidates: CANDIDATES,
+        }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
     }

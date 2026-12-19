@@ -140,7 +140,7 @@ describe("colour contrast meets WCAG AA", () => {
   it("passes once a basket is built and warnings show", async () => {
     const page = await openPage(1280, 900);
     await selectTokens(page, 3);
-    await page.fill("#deposit", "120000");
+    await page.fill("#contribute-amount", "5");
     await page.waitForTimeout(200);
     expect(await findLowContrastText(page)).toEqual([]);
     await page.close();

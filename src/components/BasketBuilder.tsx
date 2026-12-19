@@ -6,6 +6,9 @@ import { equalWeights } from "@/lib/basket";
 import { usd, pct } from "@/lib/format";
 import { portfolioUrl, safePoolUrl } from "@/lib/meteoraLinks";
 import { TVL_FLOORS, defaultTvlFloor, formatTvlFloor } from "@/lib/tvlFilter";
+import { AmountInput } from "@/components/AmountInput";
+import { useTokenBalance } from "@/lib/useTokenBalance";
+import { parseAmount, toUsd } from "@/lib/amount";
 
 type ApiCandidate = {
   token: {
@@ -63,7 +66,8 @@ export function BasketBuilder() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [legs, setLegs] = useState<Leg[]>([]);
-  const [deposit, setDeposit] = useState(5_000);
+  const [amount, setAmount] = useState("");
+  const [quotePrice, setQuotePrice] = useState<number | null>(null);
   const [minTvl, setMinTvl] = useState(defaultTvlFloor());
   const quoteRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -76,10 +80,12 @@ export function BasketBuilder() {
       .then(async (res) => {
         const body = await res.json();
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-        return body as { candidates: ApiCandidate[] };
+        return body as { candidates: ApiCandidate[]; quotePrice: number | null };
       })
       .then((body) => {
-        if (!cancelled) setCandidates(body.candidates);
+        if (cancelled) return;
+        setCandidates(body.candidates);
+        setQuotePrice(body.quotePrice);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -152,6 +158,10 @@ export function BasketBuilder() {
     },
     [quoteIndex],
   );
+
+  const { amount: balance } = useTokenBalance(quote.mint, quote.decimals);
+  const parsedAmount = parseAmount(amount, quote.decimals);
+  const deposit = parsedAmount === null ? 0 : toUsd(parsedAmount, quote.decimals, quotePrice);
 
   const totalBps = legs.reduce((sum, l) => sum + l.weightBps, 0);
 
@@ -410,20 +420,16 @@ export function BasketBuilder() {
 
             {legs.length > 0 && (
               <>
-                <label
-                  htmlFor="deposit"
-                  className="mt-4 block text-xs font-medium uppercase tracking-wide text-muted"
-                >
-                  Deposit ({quote.symbol}, USD value)
-                </label>
-                <input
-                  id="deposit"
-                  type="number"
-                  min={0}
-                  value={deposit}
-                  onChange={(e) => setDeposit(Number(e.target.value) || 0)}
-                  className={`${inputClass} mt-1 w-full`}
-                />
+                <div className="mt-4">
+                  <AmountInput
+                    symbol={quote.symbol}
+                    decimals={quote.decimals}
+                    balance={balance}
+                    value={amount}
+                    onChange={setAmount}
+                    unitPrice={quotePrice}
+                  />
+                </div>
 
                 <ul aria-label="Basket legs" className="mt-4 space-y-4">
                   {exposure.map(({ leg, candidate, allocated, shareBps }) => {

@@ -22,7 +22,7 @@ describe("no horizontal overflow", () => {
     it(`fits at ${vp.width}px (${vp.name})`, async () => {
       const page = await openPage(vp.width, vp.height);
       await selectTokens(page, 3);
-      await page.fill("#deposit", "120000");
+      await page.fill("#contribute-amount", "5");
       await page.waitForTimeout(150);
 
       const offenders = await page.evaluate((width) => {
@@ -57,7 +57,7 @@ describe("touch targets", () => {
           "li [role=checkbox]",
           "[role=radiogroup] [role=radio]",
           "#token-search",
-          "#deposit",
+          "#contribute-amount",
           "#min-tvl",
           "input[type=range]",
         ];

@@ -66,11 +66,13 @@ describe("BasketBuilder accessibility", () => {
     expect(screen.getByRole("slider", { name: /ETCHY weight/i })).toBeInTheDocument();
   });
 
-  it("labels the deposit field", async () => {
+  it("labels the contribution field with the asset being contributed", async () => {
     const user = userEvent.setup();
     await renderLoaded();
     await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
-    expect(screen.getByRole("spinbutton", { name: /deposit/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /amount of WBTC to contribute/i }),
+    ).toBeInTheDocument();
   });
 
   it("labels the token search field", async () => {
@@ -140,9 +142,12 @@ describe("BasketBuilder behaviour", () => {
   it("warns when the allocation is a large share of the pool", async () => {
     const user = userEvent.setup();
     await renderLoaded();
-    // BCAT's pool holds $23,737; the default $5,000 deposit at 100% weight is
-    // over 20% of it.
     await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+    // BCAT's pool holds $23,737. At $100k per unit, 0.1 is $10,000 — over 20%.
+    await user.type(
+      screen.getByRole("textbox", { name: /amount of WBTC to contribute/i }),
+      "0.1",
+    );
     expect(await screen.findByText(/you are the market/i)).toBeInTheDocument();
   });
 });
