@@ -65,3 +65,26 @@ that is itself in USD.
 Open: `useTokenBalance` reads from `NEXT_PUBLIC_RPC_URL`, defaulting to the
 public mainnet endpoint. That default is rate limited and will fail under any
 real traffic. It needs a provider before this ships.
+
+### Baskets are stored in the browser, behind an async interface
+`BasketStore` (src/lib/storage/basketStore.ts) is the seam. The only
+implementation today is `createLocalBasketStore`, over localStorage.
+
+Two choices make the future swap cheap rather than invasive:
+
+- **The interface is async** although localStorage is not. A database or API
+  sits behind a network call; a synchronous interface now would mean changing
+  every caller later instead of one line of wiring.
+- **Every method takes `owner`**, the wallet's base58 address, because a server
+  implementation will key rows by it and authorise against it.
+
+Validation (`isStoredBasket`) lives with the interface, not with the
+localStorage backend, because a server will need the same check on the way in.
+
+What this costs today: baskets do not follow the user to another browser or
+machine. Their positions do, because those are on-chain — only the grouping is
+lost. Migrating later means writing a second implementation and reading both
+once, not reshaping callers.
+
+Not yet done: nothing reads or writes this store. The positions view that will
+use it still needs an RPC.
