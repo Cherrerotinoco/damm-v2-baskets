@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useWallet } from "@jup-ag/wallet-adapter";
 import { QUOTE_ASSETS, type QuoteAsset } from "@/lib/quoteAssets";
 import { equalWeights } from "@/lib/basket";
 import { usd, pct } from "@/lib/format";
@@ -9,6 +11,9 @@ import { TVL_FLOORS, defaultTvlFloor, formatTvlFloor } from "@/lib/tvlFilter";
 import { AmountInput } from "@/components/AmountInput";
 import { useTokenBalance } from "@/lib/useTokenBalance";
 import { parseAmount, toUsd } from "@/lib/amount";
+import type { BasketStore } from "@/lib/storage/basketStore";
+import { createLocalBasketStore } from "@/lib/storage/localBasketStore";
+import type { StoredBasket } from "@/lib/positions";
 
 type ApiCandidate = {
   token: {
@@ -59,7 +64,7 @@ function StatTile({
   );
 }
 
-export function BasketBuilder() {
+export function BasketBuilder({ store }: { store?: BasketStore } = {}) {
   const [quote, setQuote] = useState<QuoteAsset>(QUOTE_ASSETS[0]!);
   const [candidates, setCandidates] = useState<ApiCandidate[]>([]);
   const [loading, setLoading] = useState(false);
@@ -67,6 +72,10 @@ export function BasketBuilder() {
   const [search, setSearch] = useState("");
   const [legs, setLegs] = useState<Leg[]>([]);
   const [amount, setAmount] = useState("");
+  const [basketName, setBasketName] = useState("");
+  const [saveState, setSaveState] = useState<
+    { kind: "idle" } | { kind: "saved"; name: string } | { kind: "error"; message: string }
+  >({ kind: "idle" });
   const [quotePrice, setQuotePrice] = useState<number | null>(null);
   const [minTvl, setMinTvl] = useState(defaultTvlFloor());
   const quoteRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -159,6 +168,17 @@ export function BasketBuilder() {
     [quoteIndex],
   );
 
+  const { connected, publicKey } = useWallet();
+  const owner = connected && publicKey ? publicKey.toBase58() : null;
+  const resolvedStore = useMemo(
+    () =>
+      store ??
+      createLocalBasketStore(
+        typeof window === "undefined" ? ({} as Storage) : window.localStorage,
+      ),
+    [store],
+  );
+
   const { amount: balance } = useTokenBalance(quote.mint);
   const parsedAmount = parseAmount(amount, quote.decimals);
   const deposit = parsedAmount === null ? 0 : toUsd(parsedAmount, quote.decimals, quotePrice);
@@ -184,6 +204,41 @@ export function BasketBuilder() {
       out.push(`${symbol}: no 24h volume, so this leg earns no fees right now.`);
     return out;
   });
+
+  const canSave = owner !== null && legs.length > 0 && totalBps === 10_000;
+
+  async function saveBasket() {
+    if (!owner) return;
+    const name = basketName.trim() || `${quote.symbol} basket`;
+    const basket: StoredBasket = {
+      id:
+        globalThis.crypto?.randomUUID?.() ??
+        `basket-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name,
+      quoteMint: quote.mint,
+      quoteSymbol: quote.symbol,
+      createdAt: Date.now(),
+      legs: legs.map((leg) => {
+        const candidate = byAddress.get(leg.tokenAddress);
+        return {
+          tokenAddress: leg.tokenAddress,
+          symbol: candidate?.token.symbol ?? leg.tokenAddress.slice(0, 6),
+          poolAddress: candidate?.poolAddress ?? "",
+          weightBps: leg.weightBps,
+        };
+      }),
+    };
+    try {
+      await resolvedStore.save(owner, basket);
+      setSaveState({ kind: "saved", name });
+      setBasketName("");
+    } catch (err) {
+      setSaveState({
+        kind: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   const largestShareBps = exposure.reduce(
     (max, row) => Math.max(max, row.shareBps),
@@ -481,6 +536,60 @@ export function BasketBuilder() {
                   }`}
                 >
                   Weights total {pct(totalBps)}
+                </div>
+
+                <div className="mt-4 space-y-2 border-t border-line pt-4">
+                  <label
+                    htmlFor="basket-name"
+                    className="block text-xs font-medium uppercase tracking-wide text-muted"
+                  >
+                    Basket name
+                  </label>
+                  <input
+                    id="basket-name"
+                    type="text"
+                    value={basketName}
+                    onChange={(e) => setBasketName(e.target.value)}
+                    placeholder={`${quote.symbol} basket`}
+                    className={`${inputClass} w-full`}
+                  />
+                  <button
+                    type="button"
+                    disabled={!canSave}
+                    onClick={() => void saveBasket()}
+                    className="min-h-11 w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
+                  >
+                    Save basket
+                  </button>
+
+                  {!owner && (
+                    <p className="text-xs text-muted">
+                      Connect a wallet to save. Baskets are kept per wallet, in
+                      this browser.
+                    </p>
+                  )}
+                  {owner && totalBps !== 10_000 && (
+                    <p className="text-xs text-caution">
+                      Weights must total 100% before this can be saved.
+                    </p>
+                  )}
+                  {saveState.kind === "saved" && (
+                    <p role="status" aria-live="polite" className="text-xs text-positive">
+                      Saved “{saveState.name}”. See it under{" "}
+                      <Link
+                        href="/positions"
+                        className="underline decoration-dotted underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      >
+                        your positions
+                      </Link>
+                      .
+                    </p>
+                  )}
+                  {saveState.kind === "error" && (
+                    <p role="alert" className="text-xs text-negative">
+                      {saveState.message}
+                    </p>
+                  )}
                 </div>
               </>
             )}

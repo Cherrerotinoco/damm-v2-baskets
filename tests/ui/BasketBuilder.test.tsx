@@ -1,16 +1,52 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BasketBuilder } from "@/components/BasketBuilder";
 import { expectNoAxeViolations } from "./axe";
 import { mockPoolsFetch } from "./fixtures";
+import type { BasketStore } from "@/lib/storage/basketStore";
+import type { StoredBasket } from "@/lib/positions";
+
+const PUBKEY = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+const useWallet = vi.fn();
+
+vi.mock("@jup-ag/wallet-adapter", () => ({
+  useWallet: () => useWallet(),
+  useUnifiedWalletContext: () => ({ setShowModal: vi.fn() }),
+}));
+
+import { BasketBuilder } from "@/components/BasketBuilder";
+
+function fakeStore(): BasketStore & { saved: StoredBasket[] } {
+  const saved: StoredBasket[] = [];
+  return {
+    saved,
+    async list() {
+      return saved;
+    },
+    async get(_o, id) {
+      return saved.find((b) => b.id === id) ?? null;
+    },
+    async save(_o, basket) {
+      saved.push(basket);
+    },
+    async remove(_o, id) {
+      const i = saved.findIndex((b) => b.id === id);
+      if (i !== -1) saved.splice(i, 1);
+    },
+  };
+}
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(mockPoolsFetch()));
+  useWallet.mockReset();
+  useWallet.mockReturnValue({
+    connected: true,
+    publicKey: { toBase58: () => PUBKEY },
+  });
 });
 
-async function renderLoaded() {
-  const result = render(<BasketBuilder />);
+async function renderLoaded(store?: BasketStore) {
+  const result = render(<BasketBuilder store={store} />);
   await screen.findByText(/tokens have a DAMM v2 pool/i);
   return result;
 }
@@ -207,5 +243,110 @@ describe("TVL floor", () => {
       "0",
     );
     expect(screen.getByRole("checkbox", { name: /BCAT/ })).toBeInTheDocument();
+  });
+});
+
+
+describe("saving a basket", () => {
+  it("offers nothing to save until tokens are picked", async () => {
+    await renderLoaded();
+    expect(screen.queryByRole("button", { name: /save basket/i })).toBeNull();
+  });
+
+  it("saves the configured basket against the connected wallet", async () => {
+    const user = userEvent.setup();
+    const store = fakeStore();
+    await renderLoaded(store);
+
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+    await user.type(screen.getByRole("textbox", { name: /basket name/i }), "Sats meta");
+    await user.click(screen.getByRole("button", { name: /save basket/i }));
+
+    await waitFor(() => expect(store.saved).toHaveLength(1));
+    const saved = store.saved[0]!;
+    expect(saved.name).toBe("Sats meta");
+    expect(saved.quoteSymbol).toBe("WBTC");
+    expect(saved.legs.map((l) => l.symbol)).toEqual(["ETCHY", "BCAT"]);
+    expect(saved.legs.map((l) => l.poolAddress)).toEqual([
+      "GXDY5bnnkzWsNrQX15faXe1pGDuxp5bGRU4fXKoNfPiQ",
+      "AmwBErg7v39CRnwYirbG5Ssy7Ps3qHo6nA9ttmsZmfDm",
+    ]);
+  });
+
+  it("keeps the weights the user set", async () => {
+    const user = userEvent.setup();
+    const store = fakeStore();
+    await renderLoaded(store);
+
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.type(screen.getByRole("textbox", { name: /basket name/i }), "One leg");
+    await user.click(screen.getByRole("button", { name: /save basket/i }));
+
+    await waitFor(() => expect(store.saved).toHaveLength(1));
+    expect(store.saved[0]!.legs[0]!.weightBps).toBe(10_000);
+  });
+
+  it("will not save weights that do not add up", async () => {
+    const user = userEvent.setup();
+    const store = fakeStore();
+    await renderLoaded(store);
+
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.type(screen.getByRole("textbox", { name: /basket name/i }), "Broken");
+
+    // A basket whose legs sum to 60% describes something that cannot be
+    // deployed as written. Driven with fireEvent because jsdom does not
+    // implement selection on a range input, which user-event's keyboard
+    // handling relies on.
+    fireEvent.change(screen.getByRole("slider", { name: /ETCHY weight/i }), {
+      target: { value: "6000" },
+    });
+
+    expect(screen.getByRole("button", { name: /save basket/i })).toBeDisabled();
+    expect(store.saved).toHaveLength(0);
+  });
+
+  it("asks for a wallet instead of saving nowhere", async () => {
+    const user = userEvent.setup();
+    useWallet.mockReturnValue({ connected: false, publicKey: null });
+    const store = fakeStore();
+    await renderLoaded(store);
+
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    expect(screen.getByRole("button", { name: /save basket/i })).toBeDisabled();
+    expect(screen.getByText(/connect a wallet to save/i)).toBeInTheDocument();
+  });
+
+  it("confirms the save and points at the positions page", async () => {
+    const user = userEvent.setup();
+    const store = fakeStore();
+    await renderLoaded(store);
+
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.type(screen.getByRole("textbox", { name: /basket name/i }), "Saved one");
+    await user.click(screen.getByRole("button", { name: /save basket/i }));
+
+    const status = await screen.findByText(/saved/i);
+    expect(status).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /your positions/i })).toHaveAttribute(
+      "href",
+      "/positions",
+    );
+  });
+
+  it("says so when storage refuses the write", async () => {
+    const user = userEvent.setup();
+    const store = fakeStore();
+    store.save = async () => {
+      throw new Error("Your basket could not be saved. Browser storage is full.");
+    };
+    await renderLoaded(store);
+
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.type(screen.getByRole("textbox", { name: /basket name/i }), "Doomed");
+    await user.click(screen.getByRole("button", { name: /save basket/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/i);
   });
 });
