@@ -5,6 +5,9 @@
   // without `opennextjs-cloudflare build` first will not find this file's
   // entry point, because .open-next/ is a build artefact.
   "main": ".open-next/worker.js",
+  // Without this the Worker deploys but has no route, so nothing answers.
+  // Set a custom domain later and this can go.
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   // Next.js server code needs Node built-ins on the Workers runtime.
   "compatibility_flags": ["nodejs_compat"],
