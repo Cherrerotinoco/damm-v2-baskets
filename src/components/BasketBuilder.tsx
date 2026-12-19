@@ -14,6 +14,7 @@ import { parseAmount, toUsd } from "@/lib/amount";
 import type { BasketStore } from "@/lib/storage/basketStore";
 import { createLocalBasketStore } from "@/lib/storage/localBasketStore";
 import type { StoredBasket } from "@/lib/positions";
+import { DeploymentPlan } from "@/components/DeploymentPlan";
 
 type ApiCandidate = {
   token: {
@@ -634,6 +635,22 @@ export function BasketBuilder({
               </>
             )}
           </div>
+
+          {legs.length > 0 && parsedAmount !== null && parsedAmount > 0n && (
+            <DeploymentPlan
+              quoteSymbol={quote.symbol}
+              quoteDecimals={quote.decimals}
+              deposit={parsedAmount}
+              legs={legs.map((leg) => {
+                const candidate = byAddress.get(leg.tokenAddress);
+                return {
+                  poolAddress: candidate?.poolAddress ?? leg.tokenAddress,
+                  symbol: candidate?.token.symbol ?? "unknown",
+                  weightBps: leg.weightBps,
+                };
+              })}
+            />
+          )}
 
           {legs.length > 0 && (
             <div className="rounded-card border border-line bg-surface p-5 text-sm">

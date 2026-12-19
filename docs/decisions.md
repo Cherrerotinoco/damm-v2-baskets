@@ -130,3 +130,26 @@ image behind it passes any object check and still renders an imageless card.
 The suite builds with `NEXT_PUBLIC_SITE_URL` set, because `NEXT_PUBLIC_` values
 are inlined at build time and the canonical/sitemap checks are meaningless
 against the localhost fallback.
+
+### Opening positions: what is built and what is blocked
+`allocate()` splits a deposit across a basket's legs and earmarks the half of
+each that must be swapped into the paired token. Pure, integer-only, tested on
+its own, deliberately away from wallets and transactions, because this is the
+arithmetic that decides where someone's money goes.
+
+`DeploymentPlan` shows the result before anything is signed, including the
+fact that half the deposit stops being the quote asset. It renders no action
+button: a control that looks live and does nothing is worse than none.
+
+**Blocked on an RPC.** Building the transactions needs each pool's on-chain
+state — `sqrt_price`, `sqrt_min_price`, `sqrt_max_price`, `liquidity` — which
+`getDepositQuote` requires and which the Data API does not expose; it returns
+current price and reserves only. Sending also needs a blockhash and
+simulation. None of that is reachable without a provider endpoint.
+
+Rounding decisions worth keeping:
+- Shares are floored and the remainder goes to the **largest** leg. Dust on a
+  1% leg is proportionally large; on the biggest leg it is noise.
+- The swap half rounds **down**, so the kept side is never short.
+- The sum of the parts can never exceed the deposit. Over-allocating means a
+  transaction that fails after earlier ones have already spent money.
