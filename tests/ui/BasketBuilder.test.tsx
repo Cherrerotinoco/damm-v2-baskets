@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { BasketBuilder } from "@/components/BasketBuilder";
+import { expectNoAxeViolations } from "./axe";
+import { mockPoolsFetch } from "./fixtures";
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(mockPoolsFetch()));
+});
+
+async function renderLoaded() {
+  const result = render(<BasketBuilder />);
+  await screen.findByText(/tokens have a DAMM v2 pool/i);
+  return result;
+}
+
+describe("BasketBuilder accessibility", () => {
+  it("has no axe violations when loaded", async () => {
+    const { container } = await renderLoaded();
+    // jsdom has no layout, so geometry rules cannot run here; a real browser
+    // covers them in scripts/audit.mjs.
+    await expectNoAxeViolations(container, {
+      skip: { "color-contrast": "needs layout, checked in the browser audit" },
+    });
+  });
+
+  it("has no axe violations once tokens are selected", async () => {
+    const user = userEvent.setup();
+    const { container } = await renderLoaded();
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+    await expectNoAxeViolations(container, {
+      skip: { "color-contrast": "needs layout, checked in the browser audit" },
+    });
+  });
+
+  it("exposes each token toggle as a checkbox named after its token", async () => {
+    await renderLoaded();
+    const etchy = screen.getByRole("checkbox", { name: /ETCHY/ });
+    expect(etchy).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("reflects selection state on the toggle, not only in colour", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    const etchy = screen.getByRole("checkbox", { name: /ETCHY/ });
+    await user.click(etchy);
+    expect(etchy).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("groups the quote assets as a named radio group", async () => {
+    await renderLoaded();
+    const group = screen.getByRole("radiogroup", { name: /denominated in/i });
+    expect(within(group).getAllByRole("radio")).toHaveLength(4);
+    expect(within(group).getByRole("radio", { name: "WBTC" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("gives every weight slider a name that says which token it controls", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    expect(screen.getByRole("slider", { name: /ETCHY weight/i })).toBeInTheDocument();
+  });
+
+  it("labels the deposit field", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    expect(screen.getByRole("spinbutton", { name: /deposit/i })).toBeInTheDocument();
+  });
+
+  it("labels the token search field", async () => {
+    await renderLoaded();
+    expect(screen.getByRole("searchbox", { name: /search tokens/i })).toBeInTheDocument();
+  });
+
+  it("announces the result count to screen readers", async () => {
+    await renderLoaded();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/2 tokens have a DAMM v2 pool/i);
+  });
+
+  it("announces risk warnings as they appear", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/no 24h volume/i);
+  });
+});
+
+describe("BasketBuilder behaviour", () => {
+  it("starts with an empty basket", async () => {
+    await renderLoaded();
+    expect(screen.getByText(/add tokens to see what you would be exposed to/i))
+      .toBeInTheDocument();
+  });
+
+  it("splits weights evenly and keeps them at 100%", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.click(screen.getByRole("checkbox", { name: /ETCHY/ }));
+    await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+    expect(screen.getByText(/weights total 100%/i)).toBeInTheDocument();
+  });
+
+  it("removes a token when its toggle is clicked again", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    const etchy = screen.getByRole("checkbox", { name: /ETCHY/ });
+    await user.click(etchy);
+    await user.click(etchy);
+    expect(screen.getByText(/add tokens to see what you would be exposed to/i))
+      .toBeInTheDocument();
+  });
+
+  it("warns when the allocation is a large share of the pool", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    // BCAT's pool holds $23,737; the default $5,000 deposit at 100% weight is
+    // over 20% of it.
+    await user.click(screen.getByRole("checkbox", { name: /BCAT/ }));
+    expect(await screen.findByText(/you are the market/i)).toBeInTheDocument();
+  });
+});

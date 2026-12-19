@@ -39,20 +39,20 @@ import {
   mintTo,
   setupTestContext,
   U64_MAX,
-} from "./helpers/vendor/index.js";
+} from "../helpers/vendor/index.js";
 
 import {
   ANCHOR_CONSTRAINT_TOKEN_OWNER,
   CpAmmError,
   KEEPER_PERMISSION,
-} from "../src/config/constants.js";
-import { auditKeeperPermission } from "../src/lib/permissions.js";
+} from "../../src/config/constants.js";
+import { auditKeeperPermission } from "../../src/lib/permissions.js";
 import {
   buildDelegatedAddLiquidityIx,
   buildDelegatedClaimFeeIx,
   buildDelegatedRemoveLiquidityIx,
   type DelegatedPositionContext,
-} from "../src/lib/delegated.js";
+} from "../../src/lib/delegated.js";
 import { Transaction } from "@solana/web3.js";
 
 const FULL_AMOUNT = new BN(1_000_000 * 10 ** DECIMALS);

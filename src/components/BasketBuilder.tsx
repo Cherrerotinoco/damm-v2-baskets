@@ -124,23 +124,36 @@ export function BasketBuilder() {
     <div className="grid gap-8 lg:grid-cols-[1.3fr_1fr]">
       <section className="space-y-4">
         <div className="space-y-2">
-          <label className="text-xs uppercase tracking-wide text-white/40">
+          <div
+            id="quote-label"
+            className="text-xs uppercase tracking-wide text-white/40"
+          >
             Denominated in
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {QUOTE_ASSETS.map((asset) => (
-              <button
-                key={asset.mint}
-                onClick={() => setQuote(asset)}
-                className={`rounded-lg border px-3 py-1.5 text-sm transition ${
-                  asset.mint === quote.mint
-                    ? "border-sky-400/60 bg-sky-400/10 text-sky-200"
-                    : "border-white/10 text-white/70 hover:border-white/25"
-                }`}
-              >
-                {asset.symbol}
-              </button>
-            ))}
+          </div>
+          <div
+            role="radiogroup"
+            aria-labelledby="quote-label"
+            className="flex flex-wrap gap-2"
+          >
+            {QUOTE_ASSETS.map((asset) => {
+              const checked = asset.mint === quote.mint;
+              return (
+                <button
+                  key={asset.mint}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  onClick={() => setQuote(asset)}
+                  className={`min-h-11 rounded-lg border px-4 py-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                    checked
+                      ? "border-sky-400/60 bg-sky-400/10 text-sky-200"
+                      : "border-white/10 text-white/70 hover:border-white/25"
+                  }`}
+                >
+                  {asset.symbol}
+                </button>
+              );
+            })}
           </div>
           {quote.note && (
             <p className="text-xs leading-relaxed text-white/40">{quote.note}</p>
@@ -148,30 +161,40 @@ export function BasketBuilder() {
         </div>
 
         <div className="flex items-center gap-3">
+          <label htmlFor="token-search" className="sr-only">
+            Search tokens with a {quote.symbol} pool
+          </label>
           <input
+            id="token-search"
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={`Search tokens with a ${quote.symbol} pool…`}
-            className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none placeholder:text-white/30 focus:border-sky-400/50"
+            className="min-h-11 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none placeholder:text-white/45 focus:border-sky-400/50"
           />
-          <label className="flex shrink-0 items-center gap-2 text-xs text-white/50">
+          <label className="flex shrink-0 items-center gap-2 text-xs text-white/60">
             <input
               type="checkbox"
               checked={hideRisky}
               onChange={(e) => setHideRisky(e.target.checked)}
+              className="h-4 w-4"
             />
             Hide pools under $10k
           </label>
         </div>
 
-        {loading && <p className="text-sm text-white/40">Loading pools…</p>}
+        {loading && (
+          <p role="status" aria-live="polite" className="text-sm text-white/60">
+            Loading pools…
+          </p>
+        )}
         {error && (
           <p className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-200">
             {error}
           </p>
         )}
         {!loading && !error && (
-          <p className="text-xs text-white/40">
+          <p role="status" aria-live="polite" className="text-xs text-white/60">
             {candidates.length} tokens have a DAMM v2 pool against {quote.symbol}
             {` · showing ${visible.length}`}
             {hideRisky && " above $10k"}
@@ -190,15 +213,18 @@ export function BasketBuilder() {
                 }`}
               >
                 <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={selected}
+                  aria-label={`${c.token.symbol} — ${c.poolName}`}
                   onClick={() => toggle(c.token.address)}
-                  className={`h-5 w-5 shrink-0 rounded border text-xs ${
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded border text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
                     selected
                       ? "border-sky-400 bg-sky-400/20 text-sky-200"
                       : "border-white/20"
                   }`}
-                  aria-label={selected ? "Remove" : "Add"}
                 >
-                  {selected ? "✓" : ""}
+                  <span aria-hidden="true">{selected ? "✓" : ""}</span>
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-2">
@@ -242,10 +268,14 @@ export function BasketBuilder() {
 
           {legs.length > 0 && (
             <>
-              <label className="mt-4 block text-xs uppercase tracking-wide text-white/40">
+              <label
+                htmlFor="deposit"
+                className="mt-4 block text-xs uppercase tracking-wide text-white/60"
+              >
                 Deposit ({quote.symbol}, USD value)
               </label>
               <input
+                id="deposit"
                 type="number"
                 min={0}
                 value={deposit}
@@ -265,6 +295,7 @@ export function BasketBuilder() {
                     <div className="flex items-center gap-2">
                       <input
                         type="range"
+                        aria-label={`${candidate?.token.symbol ?? "unknown"} weight`}
                         min={0}
                         max={10_000}
                         step={100}
@@ -323,11 +354,17 @@ export function BasketBuilder() {
         )}
 
         {warnings.length > 0 && (
-          <ul className="space-y-2 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-xs leading-relaxed text-amber-100/80">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-4"
+          >
+            <h2 className="sr-only">Risk warnings</h2>
+            <ul className="space-y-2 text-xs leading-relaxed text-amber-100/90">
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
         )}
       </aside>
     </div>
